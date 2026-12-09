@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
   bumpPatch,
+  changelogDate,
   changelogEntry,
   formatSummary,
   latestCommit,
@@ -83,6 +84,16 @@ describe('update-lists', () => {
   it('reports no change when upstream HEAD is the pinned commit', async () => {
     const { changed } = await planUpdate(lock, upstream({ 'o/one': commit('a'), 'o/two': commit('b') }, {}));
     assert.deepEqual(changed, []);
+  });
+
+  it('dates the changelog in Pacific/Auckland, whatever the time zone of the runner', () => {
+    // Evening in UTC is already the next morning in New Zealand (UTC+13 in December).
+    assert.equal(changelogDate(new Date('2026-12-09T17:55:00Z')), '2026-12-10');
+    assert.equal(changelogDate(new Date('2026-12-09T10:59:59Z')), '2026-12-09');
+    assert.equal(changelogDate(new Date('2026-12-09T11:00:00Z')), '2026-12-10');
+    // UTC+12 in July.
+    assert.equal(changelogDate(new Date('2026-07-01T11:59:59Z')), '2026-07-01');
+    assert.equal(changelogDate(new Date('2026-07-01T12:00:00Z')), '2026-07-02');
   });
 
   it('bumps the patch version', () => {
