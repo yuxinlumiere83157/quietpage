@@ -38,7 +38,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (host has [ad], shadowRoot has NO a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (host has [ad], shadowRoot has no a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-ad-attr" ad="" media-type="image" size="1u" style="grid-area:slot3;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -47,7 +47,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (NO [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (no [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-native-label" media-type="image" size="1u" style="grid-area:slot4;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -300,7 +300,7 @@ ${enrichedFixture}
       id: 'out-of-scope-ad',
       hasAd: true,
       hasLabel: true,
-      title: 'Out-of-scope layout ad card (must NOT be hidden)',
+      title: 'Out-of-scope layout ad card (must not be hidden)',
       slot: 'auto',
     });
     sr.appendChild(card);

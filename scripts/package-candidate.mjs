@@ -468,7 +468,7 @@ export async function packageCandidate(options = {}) {
       throw new PackageError('Expected production file list is missing manifest.json', EXIT_CODES.BUDGET_FAILED);
     }
 
-    // 4. Read ONLY manifest-derived production files (explicitly excluding _metadata or anything else)
+    // 4. Read only manifest-derived production files (explicitly excluding _metadata or anything else)
     const sourceBuffers = new Map();
     const zipInputs = [];
     for (const relPath of expectedFiles) {

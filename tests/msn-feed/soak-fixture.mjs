@@ -34,7 +34,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (host has [ad], shadowRoot has NO a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (host has [ad], shadowRoot has no a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-ad-attr" ad="" media-type="image" size="1u" style="grid-area:slot3;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -43,7 +43,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (NO [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (no [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-native-label" media-type="image" size="1u" style="grid-area:slot4;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -66,7 +66,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
  * - Strictly capped active connected card count once ramp-up completes.
  * - O(1) bounded fixture state (never retains strong refs to removed cards/layouts, and caps
  *   WeakRef probes in a fixed-size ring buffer so fixture overhead does not drift over time).
- * - Read-only stage verification (`verifyStageReadOnly`) performs ZERO DOM mutations so the
+ * - Read-only stage verification (`verifyStageReadOnly`) performs no DOM mutations so the
  *   post-scroll idle phase remains completely quiescent.
  */
 export async function renderSoakReplayHtml({
@@ -146,7 +146,7 @@ ${enrichedFixture}
     constructor(tag) { this.tag = tag; }
   }
 
-  // O(1) fixed-size circular buffer of WeakRef probes (ZERO linear memory growth over soak).
+  // O(1) fixed-size circular buffer of WeakRef probes (no linear memory growth over the soak).
   const weakProbes = new Array(MAX_WEAK_PROBES);
   let weakProbeCursor = 0;
   let weakProbeCount = 0;
@@ -175,7 +175,7 @@ ${enrichedFixture}
     return {ep, wvf, sc, layouts, layout1};
   }
 
-  // Persistent identity registry: ONLY holds references to the fixed persistent nodes that stay
+  // Persistent identity registry: only holds references to the fixed persistent nodes that stay
   // connected for the entire session (never any dynamic/removed card or layout).
   const persistentNodes = new Map();
   function registerPersistentInitialNodes() {
@@ -642,8 +642,8 @@ ${enrichedFixture}
   }
 
   /**
-   * Read-only verification executed BEFORE sampling performance metrics at EVERY checkpoint.
-   * Performs ZERO DOM mutations so quiescent/idle phases are never disturbed.
+   * Read-only verification executed before sampling performance metrics at every checkpoint.
+   * Performs no DOM mutations so quiescent/idle phases are never disturbed.
    */
   function verifyStageReadOnly({expectFilterActive, expectAtCap}) {
     const {ep, wvf, sc, layouts, layout1} = queryChain();

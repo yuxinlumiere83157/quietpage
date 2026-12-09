@@ -3,10 +3,10 @@
  * Warm-profile daily browser restart benchmark for Quietpage.
  *
  * Measures "browser process spawn -> first test page ready" on reusable,
- * pre-warmed profiles with NO install flags on restart:
+ * pre-warmed profiles with no install flags on restart:
  *   - baseline  : dedicated profile warmed up with zero extensions installed
  *   - extension : dedicated profile where the unpacked extension was installed
- *                 ONCE via the normal chrome://extensions "Load unpacked" flow
+ *                 once via the normal chrome://extensions "Load unpacked" flow
  *                 (native folder picker) and warmed up so initial ruleset
  *                 indexing is already complete.
  *
@@ -1195,7 +1195,7 @@ async function main() {
     setup.extension.indexedRulesetAfterCleanExit = initialIndexedSnapshot;
 
     // ---------------------------------------------------------------------
-    // Phase 3: Formal AB/BA interleaved restarts (NO install flags)
+    // Phase 3: Formal AB/BA interleaved restarts (no install flags)
     // ---------------------------------------------------------------------
     const schedule = buildInterleavedSchedule(opts.rounds);
     for (const step of schedule) {

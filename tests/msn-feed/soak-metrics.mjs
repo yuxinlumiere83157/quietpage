@@ -747,7 +747,7 @@ export function formatTextReport(report) {
   }
   lines.push('');
   lines.push(
-    'Observer Field Note: shadowFilterStats.observerCount (shown as cumObs) is CUMULATIVE observers created ' +
+    'Observer Field Note: shadowFilterStats.observerCount (shown as cumObs) is the cumulative number of observers created ' +
       '(monotonic, never decremented when layouts are removed). Active live MutationObserver count is measured ' +
       'separately via post-idle diagnostic V8 HeapSnapshot.',
   );

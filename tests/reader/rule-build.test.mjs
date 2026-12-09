@@ -103,7 +103,7 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   const demo = JSON.parse(await readFile(new URL('../../rules/demo.json', import.meta.url), 'utf8'));
   await writeFile(join(dir, 'rules', 'demo.json'), JSON.stringify(demo));
 
-  // 1. Block-only site in prod must NOT add scripting, background, or host_permissions
+  // 1. Block-only site in prod must not add scripting, background, or host_permissions
   await writeFile(
     join(dir, 'rules', 'block_only.json'),
     JSON.stringify({

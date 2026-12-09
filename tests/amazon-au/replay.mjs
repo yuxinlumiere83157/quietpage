@@ -307,7 +307,7 @@ async function main() {
     assert.deepEqual(amzCss.css, ['amazon_au.css']);
     assert.deepEqual(amzCss.matches, ['https://www.amazon.com.au/*']);
     assert.equal(amzCss.js, undefined, 'amazon_au:css must not register JS');
-    assert.equal(amzJs, undefined, 'amazon_au:js must NOT be registered');
+    assert.equal(amzJs, undefined, 'amazon_au:js must not be registered');
     assert.ok(msnJs, 'msn:js must remain registered');
     assert.ok(trademeCss, 'trademe:css must remain registered');
 

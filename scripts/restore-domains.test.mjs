@@ -332,7 +332,7 @@ describe('restore-domains atomic delivery', () => {
     assert.deepEqual(await readFile(join(stageFailDir, 'domains.txt')), oldSnap.antiAdBytes);
     assert.deepEqual(await readFile(join(stageFailDir, 'easylist.txt')), oldSnap.expectedSnapshotEasyList);
 
-    // C. Mid-promotion failure on FIRST restore: 2nd rename fails AFTER domains.txt was already promoted
+    // C. Mid-promotion failure on the first restore: 2nd rename fails after domains.txt was already promoted
     const firstMidFailDir = join(tmp, 'first-mid-fail');
     await mkdir(firstMidFailDir, { recursive: true });
     let firstPromotes = 0;
@@ -370,7 +370,7 @@ describe('restore-domains atomic delivery', () => {
     assert.deepEqual(await readFile(join(firstMidFailDir, 'domains.txt')), newSnap.antiAdBytes);
     assert.deepEqual(await readFile(join(firstMidFailDir, 'easylist.txt')), newSnap.expectedSnapshotEasyList);
 
-    // D. Mid-promotion failure on OVERWRITE: 2nd rename fails AFTER domains.txt was overwritten with new bytes
+    // D. Mid-promotion failure on overwrite: 2nd rename fails after domains.txt was overwritten with new bytes
     const overwriteMidFailDir = join(tmp, 'overwrite-mid-fail');
     await mkdir(overwriteMidFailDir, { recursive: true });
     await writeFile(join(overwriteMidFailDir, 'domains.txt'), oldSnap.antiAdBytes);

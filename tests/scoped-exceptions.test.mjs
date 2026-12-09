@@ -244,7 +244,7 @@ describe('scoped image exceptions (build + DNR semantics + budget)', () => {
         }),
         'allow',
       );
-      // Parent / sibling / lookalike initiators are NOT covered
+      // Parent / sibling / lookalike initiators are not covered
       assert.equal(
         evaluateStaticDnr(rules, {
           initiator: 'kaiten.site',

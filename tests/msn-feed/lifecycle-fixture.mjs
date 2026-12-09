@@ -34,7 +34,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (host has [ad], shadowRoot has NO a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (host has [ad], shadowRoot has no a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-ad-attr" ad="" media-type="image" size="1u" style="grid-area:slot3;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -43,7 +43,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
     </template>
   </cs-responsive-card>
 
-  <!-- Counterexample: single signal ONLY (NO [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
+  <!-- Counterexample: single signal only (no [ad] on host, shadowRoot has a.ad-label[data-native-label]) -->
   <cs-responsive-card id="ce-only-native-label" media-type="image" size="1u" style="grid-area:slot4;" role="article">
     <template shadowrootmode="open">
       <div class="root"><div class="content-card-container"><div class="body"><div class="text">
@@ -60,7 +60,7 @@ const EXTRA_COUNTEREXAMPLE_CARDS_HTML = `
  * on top of the verbatim 5-layer open Shadow DOM MSN fixture.
  *
  * Crucial design invariant:
- *   The fixture NEVER keeps strong references to removed cards, layouts, or entry-points.
+ *   The fixture never keeps strong references to removed cards, layouts, or entry-points.
  *   Only WeakRef probes + uniquely named sentinel classes are attached to removed nodes,
  *   except when the caller explicitly invokes `installNegativeControlRetainedCards()`.
  */
@@ -140,7 +140,7 @@ ${enrichedFixture}
     constructor(tag) { this.tag = tag; }
   }
 
-  // WeakRef-only probe list. Holds NO strong references to DOM nodes or sentinels.
+  // WeakRef-only probe list. Holds no strong references to DOM nodes or sentinels.
   const weakProbes = [];
   let seqCounter = 0;
 
@@ -477,7 +477,7 @@ ${enrichedFixture}
 
   /**
    * Test-only negative control: creates 2 promoted cards inside layout1, waits for hiding,
-   * removes them from DOM, and INTENTIONALLY holds strong references in window.__NEGATIVE_CONTROL_LEAK__
+   * removes them from DOM, and intentionally holds strong references in window.__NEGATIVE_CONTROL_LEAK__
    * so the GC / WeakRef / HeapSnapshot harness proves it can detect real leaks.
    */
   async function installNegativeControlRetainedCards(count = 2) {
@@ -517,7 +517,7 @@ ${enrichedFixture}
   }
 
   /**
-   * Edge Case A: Permanently remove top-level <entry-point> as a whole with NO subsequent feed mutations.
+   * Edge Case A: Permanently remove top-level <entry-point> as a whole with no subsequent feed mutations.
    */
   async function scenarioPermanentRemoveEntryPoint() {
     const {ep, wvf, sc, layout1} = queryChain();
@@ -549,7 +549,7 @@ ${enrichedFixture}
     registerWeakProbe(layout1, 'ep-perm-remove-layout', 'ep-perm:layout1', RemovedLayoutSentinel);
     registerWeakProbe(ep, 'ep-perm-remove-ep', 'ep-perm:entry-point', RemovedEntryPointSentinel);
 
-    // Permanently remove entry-point and perform NO further mutations on the feed subtree.
+    // Permanently remove entry-point and perform no further mutations on the feed subtree.
     ep.remove();
     await settle();
 
@@ -633,7 +633,7 @@ ${enrichedFixture}
       normalPageContentVisible: isCardVisible(document.getElementById('normal-page-content')),
     };
 
-    // Subcase C1-reattach: Move layout band BACK into cs-super-container -> promoted must be hidden again!
+    // Subcase C1-reattach: Move layout band back into cs-super-container -> promoted card must be hidden again.
     sc.shadowRoot.appendChild(moveLayout);
     await settle();
     const afterLayoutReattach = {
@@ -648,7 +648,7 @@ ${enrichedFixture}
     await settle();
 
     // Subcase C2: Move entire <entry-point> into another host's shadowRoot (#other-shadow-shell)
-    // Now ep.getRootNode() !== document, so ep is OUTSIDE the verified top-level feed chain!
+    // Now ep.getRootNode() !== document, so ep is outside the verified top-level feed chain.
     // Give nativead-river-3 an explicit inline display before initial hide? We'll also add fresh flex/important cards in layout1.
     const epMoveFlex = createCard({id: 'ep-move-flex', hasAd: true, hasLabel: true, title: 'EP Move Flex', inlineDisplay: 'flex'});
     const epMoveImp = createCard({id: 'ep-move-imp', hasAd: true, hasLabel: true, title: 'EP Move Imp', inlineDisplay: 'block', inlinePriority: 'important'});
@@ -678,7 +678,7 @@ ${enrichedFixture}
       normalPageContentVisible: isCardVisible(document.getElementById('normal-page-content')),
     };
 
-    // Subcase C3: Move <entry-point> BACK into document (#feed-host-wrapper) -> promoted cards MUST be hidden again!
+    // Subcase C3: Move <entry-point> back into document (#feed-host-wrapper) -> promoted cards must be hidden again.
     document.getElementById('feed-host-wrapper').appendChild(ep);
     await settle();
 
@@ -713,7 +713,7 @@ ${enrichedFixture}
     if (oldEp) oldEp.remove();
     await settle();
 
-    // D1: Build a complete 5-layer entry-point off-DOM, wait a task so attachShadow microtasks already flushed while disconnected, then append!
+    // D1: Build a complete 5-layer entry-point off-DOM, wait a task so attachShadow microtasks already flushed while disconnected, then append.
     const newEp = document.createElement('entry-point');
     newEp.id = 'ep-replaced-offdom';
     const epSr = newEp.attachShadow({mode: 'open'});
@@ -728,7 +728,7 @@ ${enrichedFixture}
     wvfSr.appendChild(newSc);
     epSr.appendChild(newWvf);
 
-    // Wait a full macrotask so attachShadow microtasks ran while disconnected!
+    // Wait a full macrotask so attachShadow microtasks ran while disconnected.
     await settle();
 
     wrapper.appendChild(newEp);

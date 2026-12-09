@@ -315,7 +315,7 @@ async function runBenchmarkSession({opts, html, group, sessionIndex}) {
       const baselineProcMem = await session.sampleProcessTree();
       const baselineStats = await session.evaluate('window.__MSN_LIFECYCLE__.getFilterStats()');
 
-      // Natural-run measured cycles (NO forced GC!)
+      // Natural-run measured cycles (no forced GC)
       const checkpointSet = new Set([
         Math.max(1, Math.floor(opts.cycles / 3)),
         Math.max(1, Math.floor((2 * opts.cycles) / 3)),
@@ -441,7 +441,7 @@ async function runBenchmarkSession({opts, html, group, sessionIndex}) {
 /**
  * Runs all deterministic lifecycle & retention edge-case checks on the extension:
  *  1. Negative control (proves WeakRef + HeapSnapshot catch retained removed cards + print retaining chain)
- *  2. Permanent removal of top-level <entry-point> with NO subsequent feed mutations (GC + HeapSnapshot)
+ *  2. Permanent removal of top-level <entry-point> with no subsequent feed mutations (GC + HeapSnapshot)
  *  3. Permanent removal of light-DOM wrapper containing <entry-point> (GC + HeapSnapshot)
  *  4. Subtree moves to other containers (layout -> light DOM + re-attach; entry-point -> shadowRoot + back)
  *     verifying original inline display, priority, and actual visibility
@@ -481,7 +481,7 @@ async function runLifecycleEdgeCases({opts, html}) {
       const cap = await captureHeapSnapshot(session.cdp, session.sid, {savePath: snapPath});
       const analyzed = analyzeHeapSnapshot(cap.snapshot, SENTINEL_NAMES);
 
-      // Release negative control and confirm those 2 cards now get collected!
+      // Release negative control and confirm those 2 cards now get collected.
       await session.evaluate('window.__MSN_LIFECYCLE__.releaseNegativeControl()');
       await forceGarbageCollection(session.cdp, session.sid, 3);
       await session.settlePage();
@@ -526,7 +526,7 @@ async function runLifecycleEdgeCases({opts, html}) {
     },
   );
 
-  // --- Case 2: Permanent removal of top-level <entry-point> with NO subsequent feed mutations ---
+  // --- Case 2: Permanent removal of top-level <entry-point> with no subsequent feed mutations ---
   cases.permanentRemoveEntryPoint = await runWithSession(
     {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
     async (session) => {
@@ -648,7 +648,7 @@ async function runLifecycleEdgeCases({opts, html}) {
         res.afterLayoutReattach.norm.visible === true;
       recordCheck('subtree-move-layout-reattach-refilters', c1ReattachOk, res.afterLayoutReattach);
 
-      // C2: Entire <entry-point> moved into another shadowRoot (#other-shadow-shell) -> out of verified chain!
+      // C2: Entire <entry-point> moved into another shadowRoot (#other-shadow-shell) -> out of verified chain.
       // All previously hidden cards inside it must restore visibility + original inline display + priority.
       const c2OutOk =
         res.afterEpMoveToShadow.epRootIsDocument === false &&
@@ -666,7 +666,7 @@ async function runLifecycleEdgeCases({opts, html}) {
         res.afterEpMoveToShadow.normalPageContentVisible === true;
       recordCheck('subtree-move-entry-point-out-of-document-restores-visibility', c2OutOk, res.afterEpMoveToShadow);
 
-      // C3: Move <entry-point> BACK into document -> promoted cards MUST be hidden again!
+      // C3: Move <entry-point> back into document -> promoted cards must be hidden again.
       const c3BackOk =
         res.afterEpMoveBackToDoc.epRootIsDocument === true &&
         res.afterEpMoveBackToDoc.ad3.visible === false &&

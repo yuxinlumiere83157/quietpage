@@ -500,7 +500,7 @@ describe('package-candidate CLI', () => {
       stagedFiles.push({ fileName, stagedPath });
     }
 
-    // 1. First delivery fails on 3rd promote AFTER check.zip and check.metadata.json were already renamed into place
+    // 1. First delivery fails on 3rd promote after check.zip and check.metadata.json were already renamed into place
     const firstOut = join(tmp, 'first-midfail');
     await mkdir(firstOut, { recursive: true });
     let firstPromotes = 0;
@@ -523,7 +523,7 @@ describe('package-candidate CLI', () => {
     assert.equal(firstPromotes, 3);
     assert.deepEqual(await readdir(firstOut), []);
 
-    // 2. Repackage fails on 3rd promote AFTER check.zip and check.metadata.json were overwritten with new bytes
+    // 2. Repackage fails on 3rd promote after check.zip and check.metadata.json were overwritten with new bytes
     const repackOut = join(tmp, 'repack-midfail');
     await mkdir(repackOut, { recursive: true });
     const oldContents = {

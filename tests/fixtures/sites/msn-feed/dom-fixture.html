@@ -4,7 +4,7 @@
   Uses Declarative Shadow DOM (<template shadowrootmode="open">) to preserve exact open ShadowRoot boundaries.
   Tracking/click/session parameters (aid, label, recoId, ri, traceIdIndex, etc.) and unrelated nodes/styles are stripped.
 
-  Cards included from the SAME page observation inside cs-responsive-feed-layout#1 (all 300x304, size="1u"):
+  Cards included from the same page observation inside cs-responsive-feed-layout#1 (all 300x304, size="1u"):
     1. Adjacent normal video card:   <cs-responsive-card id="AA29nEUY" media-type="video" ...>
     2. Visible promoted card A:      <cs-responsive-card id="nativead-river-3" ad="" hide-card-actions="" ...>
     3. Visible promoted card B:      <cs-responsive-card id="nativead-river-4" ad="" hide-card-actions="" ...>
@@ -20,11 +20,11 @@
                 <div class="feed">
                   <cs-super-container>
                     <template shadowrootmode="open">
-                      <!-- Multi-card layout band (926x1305, 10 child cards). Do NOT hide this container. -->
+                      <!-- Multi-card layout band (926x1305, 10 child cards). Do not hide this container. -->
                       <cs-responsive-feed-layout id="1" rendering="">
                         <template shadowrootmode="open">
 
-                          <!-- 1. ADJACENT NORMAL VIDEO CARD (300x304, NO "ad" attr, NO a.ad-label[data-native-label]) -->
+                          <!-- 1. Adjacent normal video card (300x304, no "ad" attr, no a.ad-label[data-native-label]) -->
                           <cs-responsive-card
                             id="AA29nEUY"
                             media-type="video"
@@ -88,7 +88,7 @@
                             </span>
                           </cs-responsive-card>
 
-                          <!-- 2. VISIBLE PROMOTED CARD A (EXACT CARD BOUNDARY: 300x304, ad="", hide-card-actions="") -->
+                          <!-- 2. Visible promoted card A (exact card boundary: 300x304, ad="", hide-card-actions="") -->
                           <cs-responsive-card
                             ad=""
                             data-t='{"n":"NativeAd","ext":{"cid":"15","cid1s":"nativead-river-3","col":1,"ct1s":"nativead","height":304,"row":6,"slot":1,"width":300,"region":"river"}}'
@@ -146,7 +146,7 @@
                             </template>
                           </cs-responsive-card>
 
-                          <!-- 3. VISIBLE PROMOTED CARD B (SECOND PROMOTED CARD, DIFFERENT TITLE, SAME SIGNALS) -->
+                          <!-- 3. Visible promoted card B (second promoted card, different title, same signals) -->
                           <cs-responsive-card
                             ad=""
                             data-t='{"n":"NativeAd","ext":{"cid":"19","cid1s":"nativead-river-4","col":2,"ct1s":"nativead","height":304,"row":7,"slot":6,"width":300,"region":"river"}}'

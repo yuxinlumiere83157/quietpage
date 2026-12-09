@@ -340,11 +340,11 @@ async function runSingleSoak({opts, html, pairIndex, group}) {
 
     /**
      * Enforces the required stage order:
-     *   1. FIRST verify visibility & DOM node identity (read-only, zero DOM mutations)
-     *   2. THEN sample CDP renderer CPU/JS heap/DOM nodes, Windows OS renderer CPU/memory, and filter counters
+     *   1. First verify visibility & DOM node identity (read-only, zero DOM mutations)
+     *   2. Then sample CDP renderer CPU/JS heap/DOM nodes, Windows OS renderer CPU/memory, and filter counters
      */
     async function verifyAndSampleCheckpoint(name, {expectAtCap}) {
-      // 1. Visibility & node identity assertions BEFORE sampling performance metrics
+      // 1. Visibility & node identity assertions before sampling performance metrics
       const verification = await evaluateOn(
         sid,
         `window.__MSN_SOAK__.verifyStageReadOnly(${JSON.stringify({expectFilterActive: filterActive, expectAtCap})})`,
@@ -452,7 +452,7 @@ async function runSingleSoak({opts, html, pairIndex, group}) {
       await verifyAndSampleCheckpoint(stageName, {expectAtCap: true});
     }
 
-    // Post-scroll quiescent idle phase (ZERO DOM mutations, ZERO scrolling)
+    // Post-scroll quiescent idle phase (no DOM mutations, no scrolling)
     const firstHalfIdleMs = Math.floor((opts.idleSec * 1000) / 2);
     const secondHalfIdleMs = opts.idleSec * 1000 - firstHalfIdleMs;
     await delay(firstHalfIdleMs);
@@ -539,7 +539,7 @@ async function runSingleSoak({opts, html, pairIndex, group}) {
       checkpoints,
       chunkStats,
       diagnostic: {
-        note: 'Diagnostic data collected strictly AFTER idle_end natural checkpoint; forced GC was NEVER executed during natural scroll or idle phases.',
+        note: 'Diagnostic data collected after the idle_end natural checkpoint; forced GC was not run during the natural scroll or idle phases.',
         postIdleLivenessOk: postIdleLiveness.ok,
         postGcCdp,
         postGcOs,

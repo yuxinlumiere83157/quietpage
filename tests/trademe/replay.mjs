@@ -57,7 +57,7 @@ async function buildReplayHtml() {
               </tm-search-card-switcher>
             </tg-col>
 
-            <!-- 6. Single-signal counterexample A: cards-flex class WITHOUT direct tm-sponsored-listings-tag -->
+            <!-- 6. Single-signal counterexample A: cards-flex class without direct tm-sponsored-listings-tag -->
             <tg-col id="ce-class-only" flexcontents="true" sm="12" class="tm-display-s-listing__cards-flex l-col l-col--has-flex-contents ng-star-inserted">
               <tm-search-card-switcher compact="false">
                 <a class="tm-marketplace-search-card__detail-section--link" href="/a/marketplace/computers/laptops/laptops/other/listing/100091">
@@ -353,7 +353,7 @@ async function main() {
     assert.deepEqual(trademeCss.css, ['trademe.css']);
     assert.deepEqual(trademeCss.matches, ['https://www.trademe.co.nz/*']);
     assert.equal(trademeCss.js, undefined, 'trademe:css must not register JS');
-    assert.equal(trademeJs, undefined, 'trademe:js must NOT be registered');
+    assert.equal(trademeJs, undefined, 'trademe:js must not be registered');
     assert.ok(msnJs, 'existing msn:js must remain registered');
     assert.deepEqual(msnJs.js, ['msn.js']);
 

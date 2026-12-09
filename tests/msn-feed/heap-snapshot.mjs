@@ -40,7 +40,7 @@ export async function captureHeapSnapshot(cdp, sid, {savePath = null} = {}) {
 }
 
 /**
- * Forces garbage collection via CDP. Must ONLY be used in separate diagnostic passes,
+ * Forces garbage collection via CDP. Must only be used in separate diagnostic passes,
  * never inside natural-run timing loops.
  */
 export async function forceGarbageCollection(cdp, sid, passes = 2) {

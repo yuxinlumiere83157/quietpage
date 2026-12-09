@@ -527,7 +527,7 @@ async function main() {
           await session.removeDocumentScript(id);
         }
       });
-      console.error(`[UNEXPECTED PASS] Buggy filter "${opts.injectBug}" was NOT caught!`);
+      console.error(`[UNEXPECTED PASS] Buggy filter "${opts.injectBug}" was not caught.`);
       process.exitCode = 1;
       return;
     }
@@ -608,7 +608,7 @@ async function main() {
     } else {
       // Mode 3: Default harness verification mode (runs in real headless browser, no product extension yet)
       await runWithTempProfile({browserBinary: opts.browser, extensionDir: null}, async (session) => {
-        // Suite A: Replay page baseline (proves harness itself hides NOTHING)
+        // Suite A: Replay page baseline (proves harness itself hides nothing)
         await verifyFeedCycle(session, {
           url: server.url,
           fixture,
@@ -657,7 +657,7 @@ async function main() {
           }
 
           if (!caughtError) {
-            failed.push(`negative-control:${bugName} did NOT fail as expected`);
+            failed.push(`negative-control:${bugName} did not fail as expected`);
           } else {
             assert.match(
               caughtError.message,
@@ -670,7 +670,7 @@ async function main() {
         }
       });
 
-      // Suite D: Product extension & pause -> enable -> pause explicitly NOT counted as passed!
+      // Suite D: Product extension & pause -> enable -> pause, not counted as passed
       skipped.push(
         'product-extension:initial+scroll+recycle (PENDING product integration; run with --extension <dir>)',
       );
@@ -685,7 +685,7 @@ async function main() {
   console.log('=== MSN Feed Offline Replay Report ===');
   console.log(`Fixture : ${opts.fixturePath} (synthetic=${Boolean(fixture.synthetic)})`);
   console.log(`Mode    : ${opts.extensionDir ? `product extension (${opts.extensionDir})` : 'harness self-check + negative controls'}`);
-  console.log(`Summary : passed=${passed.length}, failed=${failed.length}, skipped=${skipped.length} (skipped NOT counted as passed)`);
+  console.log(`Summary : passed=${passed.length}, failed=${failed.length}, skipped=${skipped.length} (skipped not counted as passed)`);
   console.log('');
   console.log('Passed assertions:');
   for (const item of passed) console.log(`  [PASS] ${item}`);
@@ -698,7 +698,7 @@ async function main() {
   }
   if (skipped.length > 0) {
     console.log('');
-    console.log('Skipped / pending product integration (NOT counted as passed):');
+    console.log('Skipped / pending product integration (not counted as passed):');
     for (const item of skipped) console.log(`  [SKIP] ${item}`);
   }
   if (failed.length > 0) {

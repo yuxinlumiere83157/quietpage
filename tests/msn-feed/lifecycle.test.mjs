@@ -8,7 +8,7 @@ describe('tests/msn-feed/heap-snapshot.mjs', () => {
   it('finds shortest strong retaining path and ignores weak edges', () => {
     // Minimal synthetic V8 heap snapshot with 4 nodes:
     // 0: (GC roots) --property:win--> 1: Window --property:hiddenCards--> 2: Set --element[0]--> 3: RemovedPromotedCardSentinel
-    // Also a weak shortcut 0 --weak:weakRef--> 3 that MUST be ignored.
+    // Also a weak shortcut 0 --weak:weakRef--> 3 that must be ignored.
     const snapshot = {
       snapshot: {
         meta: {
@@ -31,7 +31,7 @@ describe('tests/msn-feed/heap-snapshot.mjs', () => {
         1, 3, 4, 24, 0,
       ],
       edges: [
-        // from node 0: weak edge straight to node 3 (must be ignored!)
+        // from node 0: weak edge straight to node 3 (must be ignored)
         6, 6, 3 * 5,
         // from node 0: property 'win' -> node 1
         2, 4, 1 * 5,

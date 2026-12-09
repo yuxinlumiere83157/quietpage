@@ -539,7 +539,7 @@ async function runLegacyCounterexample(browserSpec, servers, extTempDir) {
       id: 'legacy-unregister-other-port',
       title: 'Legacy counterexample: unregisterContentScripts on portA leaks pause to portB',
       status: passed ? 'PASS' : 'FAIL',
-      expected: 'exact origin scope: portA paused, portB STILL blocked by DNR AND STILL cleaned',
+      expected: 'exact origin scope: portA paused, portB still blocked by DNR and still cleaned',
       actual: `${summarizeSite(afterA)} | ${summarizeSite(afterB)}`,
       evidence: {afterA, afterB},
     });
@@ -753,7 +753,7 @@ async function runCandidateMatrixForBrowser(browserSpec, servers, extTempDir, sp
       });
     }
 
-    // 3c. HTTPS: pause BOTH default 443 and non-default port on same host, then resume ONLY default 443
+    // 3c. HTTPS: pause both default 443 and non-default port on same host, then resume only default 443
     if (!httpsDefaultUsable || !httpsAltAUsable) {
       recordResult(results, {
         id: '3c-https-pause-two-resume-one',
@@ -771,7 +771,7 @@ async function runCandidateMatrixForBrowser(browserSpec, servers, extTempDir, sp
         ? await inspectSite(browser.cdp, pageSid, httpDefault)
         : null;
 
-      // Resume ONLY default 443; non-default HTTPS port must remain paused
+      // Resume only default 443; non-default HTTPS port must remain paused
       const resDef = await ctrlCall(`window.probeApi.setPaused(${JSON.stringify(httpsDefault.origin)}, false)`);
       assert.equal(resDef.ok, true);
       const afterDef = await inspectSite(browser.cdp, pageSid, httpsDefault);
@@ -824,7 +824,7 @@ async function runCandidateMatrixForBrowser(browserSpec, servers, extTempDir, sp
       });
     }
 
-    // 5a. Same host: pause TWO origins simultaneously (httpAltA + httpAltB)
+    // 5a. Same host: pause two origins simultaneously (httpAltA + httpAltB)
     const pTwoA = await ctrlCall(`window.probeApi.setPaused(${JSON.stringify(httpAltA.origin)}, true)`);
     const pTwoB = await ctrlCall(`window.probeApi.setPaused(${JSON.stringify(httpAltB.origin)}, true)`);
     assert.equal(pTwoA.ok && pTwoB.ok, true);
@@ -845,7 +845,7 @@ async function runCandidateMatrixForBrowser(browserSpec, servers, extTempDir, sp
       evidence: {state: pTwoB.state, twoA, twoB, twoDef},
     });
 
-    // 5b. Resume ONLY ONE of the two paused origins (resume httpAltA, keep httpAltB paused)
+    // 5b. Resume only one of the two paused origins (resume httpAltA, keep httpAltB paused)
     const resumeOne = await ctrlCall(`window.probeApi.setPaused(${JSON.stringify(httpAltA.origin)}, false)`);
     assert.equal(resumeOne.ok, true);
     const partialA = await inspectSite(browser.cdp, pageSid, httpAltA);
@@ -857,7 +857,7 @@ async function runCandidateMatrixForBrowser(browserSpec, servers, extTempDir, sp
         resumeOne.state.consistent && isActiveResult(partialA) && isPausedResult(partialB)
           ? 'PASS'
           : 'FAIL',
-      expected: 'httpAltA back to active (adHits=0, cleaned); httpAltB STILL paused (adHits=1, raw JSON)',
+      expected: 'httpAltA back to active (adHits=0, cleaned); httpAltB still paused (adHits=1, raw JSON)',
       actual: `excludeMatches=${JSON.stringify(resumeOne.state.storedExcludeMatches)} | ${summarizeSite(partialA)} | ${summarizeSite(partialB)}`,
       evidence: {state: resumeOne.state, partialA, partialB},
     });

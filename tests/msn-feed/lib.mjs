@@ -81,7 +81,7 @@ export async function loadFixture(fixturePath = DEFAULT_FIXTURE_PATH) {
 
 /**
  * Renders the standalone local MSN replay page.
- * IMPORTANT: This page contains ZERO ad-hiding CSS or JS. Only an external
+ * This page contains no ad-hiding CSS or JS. Only an external
  * loaded extension (or an explicit test-only filter injected during harness
  * self-tests / negative controls) may hide any card.
  */
@@ -278,7 +278,7 @@ export function renderReplayHtml(fixture) {
         const host = nodeRegistry.get(spec.targetCardId);
         if (!host) throw new Error('Target card node not mounted: ' + spec.targetCardId);
         const beforeNode = host;
-        // Mutate the EXACT SAME DOM host element in-place (virtualized list recycling)
+        // Mutate the same DOM host element in place (virtualized list recycling)
         host.dataset.expectedKind = spec.toKind;
         host.innerHTML = spec.html;
         const afterNode = feedGrid.querySelector('[data-card-id="' + CSS.escape(spec.targetCardId) + '"]');
@@ -383,7 +383,7 @@ export function assertRecycleResult({recycleInfo, cardSnapshot, expectedKind, ex
 }
 
 /**
- * TEST-ONLY filters injected exclusively via CDP during harness self-check
+ * Test-only filters injected exclusively via CDP during harness self-check
  * and negative-control runs. Never embedded in the replay page.
  */
 export const TEST_ONLY_FILTERS = {
@@ -460,7 +460,7 @@ export const TEST_ONLY_FILTERS = {
     else start();
   })();`,
 
-  // Negative control #3: buggy filter that hides promoted nodes once, and NEVER unhides
+  // Negative control #3: buggy filter that hides promoted nodes once, and never unhides
   // the host element when virtualized list recycling swaps normal news into the same DOM node.
   'bug-stale-recycle': `(() => {
     const scan = () => {
