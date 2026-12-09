@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { describe, it } from 'node:test';
+import {
+  bumpPatch,
+  changelogEntry,
+  formatSummary,
+  latestCommit,
+  planUpdate,
+  replacePhrases,
+  scopedExceptionStatus,
+  updateChangelog,
+} from './update-lists.mjs';
+
+const sha = text => createHash('sha256').update(text).digest('hex');
+const commit = c => c.repeat(40);
+const lock = {
+  lists: [
+    { id: 'one', name: 'One', repository: 'o/one', license: 'MIT', commit: commit('a'), output: 'one.txt', files: [{ path: 'one.txt', sha256: sha('one v1') }] },
+    { id: 'two', name: 'Two', repository: 'o/two', license: 'MIT', source: 'https://two.test/', commit: commit('b'), output: 'two.txt', files: [{ path: 'x.txt', sha256: sha('x v1') }, { path: 'y.txt', sha256: sha('y v1') }] },
+  ],
+};
+
+function upstream(commits, files) {
+  return {
+    resolveCommit: async repository => commits[repository],
+    fetchBytes: async url => {
+      if (!(url in files)) throw new Error(`unexpected ${url}`);
+      return Buffer.from(files[url]);
+    },
+  };
+}
+
+describe('update-lists', () => {
+  it('reads the HEAD commit from git ls-remote', () => {
+    const run = (cmd, args) => {
+      assert.deepEqual([cmd, ...args], ['git', 'ls-remote', 'https://github.com/o/one.git', 'HEAD']);
+      return `${commit('c')}\tHEAD\n`;
+    };
+    assert.equal(latestCommit('o/one', run), commit('c'));
+    assert.throws(() => latestCommit('o/one', () => ''), /cannot resolve HEAD/);
+  });
+
+  it('pins a newer commit only when a file changed', async () => {
+    const raw = (repo, c, path) => `https://raw.githubusercontent.com/${repo}/${c}/${path}`;
+    const files = {
+      [raw('o/one', commit('c'), 'one.txt')]: 'one v1',
+      [raw('o/two', commit('d'), 'x.txt')]: 'x v1',
+      [raw('o/two', commit('d'), 'y.txt')]: 'y v2',
+    };
+    const { lock: next, changed } = await planUpdate(lock, upstream({ 'o/one': commit('c'), 'o/two': commit('d') }, files));
+    assert.deepEqual(changed, ['two']);
+    assert.equal(next.lists[0].commit, commit('a'), 'unchanged file keeps the old commit');
+    assert.equal(next.lists[1].commit, commit('d'));
+    assert.deepEqual(next.lists[1].files.map(f => f.sha256), [sha('x v1'), sha('y v2')]);
+    assert.equal(lock.lists[1].commit, commit('b'), 'input lock is not modified');
+  });
+
+  it('reports no change when upstream HEAD is the pinned commit', async () => {
+    const { changed } = await planUpdate(lock, upstream({ 'o/one': commit('a'), 'o/two': commit('b') }, {}));
+    assert.deepEqual(changed, []);
+  });
+
+  it('bumps the patch version', () => {
+    assert.equal(bumpPatch('0.1.9'), '0.1.10');
+    assert.throws(() => bumpPatch('1.0.0-rc.1'), /expected X.Y.Z/);
+  });
+
+  it('replaces README phrases and fails when the README was already stale', () => {
+    assert.equal(replacePhrases('1,880 static rules, (version 0.1.0)', ['1,880 static rules', '(version 0.1.0)'], ['1,900 static rules', '(version 0.1.1)'], 'README.md'),
+      '1,900 static rules, (version 0.1.1)');
+    assert.throws(() => replacePhrases('1,870 static rules', ['1,880 static rules'], ['1,900 static rules'], 'README.md'), /README.md: expected "1,880 static rules"/);
+  });
+
+  it('moves unreleased entries into a dated section with the refresh entry', () => {
+    const changelog = [
+      '# Changelog', '', '## [Unreleased]', '', '### Fixed', '', '- A fix.', '', '## [0.1.0] - 2026-12-09', '', 'First.', '',
+      '[Unreleased]: https://r.test/compare/v0.1.0...HEAD', '[0.1.0]: https://r.test/releases/tag/v0.1.0', '',
+    ].join('\n');
+    const out = updateChangelog(changelog, { version: '0.1.1', previous: '0.1.0', date: '2026-12-14', entry: 'Updated (1,900 rules).', repoUrl: 'https://r.test' });
+    assert.equal(out, [
+      '# Changelog', '', '## [Unreleased]', '', '## [0.1.1] - 2026-12-14', '', '### Changed', '', '- Updated (1,900 rules).', '', '### Fixed', '', '- A fix.', '',
+      '## [0.1.0] - 2026-12-09', '', 'First.', '',
+      '[Unreleased]: https://r.test/compare/v0.1.1...HEAD', '[0.1.1]: https://r.test/compare/v0.1.0...v0.1.1', '[0.1.0]: https://r.test/releases/tag/v0.1.0', '',
+    ].join('\n'));
+  });
+
+  it('adds the refresh entry first under an existing Changed heading', () => {
+    const changelog = '## [Unreleased]\n\n### Changed\n\n- Other.\n\n## [0.1.0] - 2026-12-09\n\nFirst.\n\n[Unreleased]: x\n';
+    const out = updateChangelog(changelog, { version: '0.1.1', previous: '0.1.0', date: '2026-12-14', entry: 'Updated (5 rules).', repoUrl: 'https://r.test' });
+    assert.match(out, /## \[0\.1\.1\] - 2026-12-14\n\n### Changed\n\n- Updated \(5 rules\)\.\n- Other\.\n\n## \[0\.1\.0\]/);
+  });
+
+  it('names only the changed lists in the changelog entry', () => {
+    assert.equal(changelogEntry(lock, ['two'], 1900), 'Updated the block lists: Two to `bbbbbbb` (1,900 rules).');
+  });
+
+  it('checks that the scoped allow rules still override a block rule', () => {
+    const rules = [
+      { id: 1, action: { type: 'block' }, condition: { requestDomains: ['cdn.test'] } },
+      { id: 2, action: { type: 'block' }, condition: { urlFilter: '||gone.test/ads/' } },
+      { id: 3, action: { type: 'allow' }, condition: { initiatorDomains: ['site.test'], requestDomains: ['img.cdn.test'] } },
+    ];
+    assert.deepEqual(scopedExceptionStatus(rules, [
+      { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test' },
+      { initiatorDomain: 'other.test', requestDomain: 'gone.test' },
+    ]), [
+      { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', allowRuleId: 3, blockRuleId: 1 },
+      { initiatorDomain: 'other.test', requestDomain: 'gone.test', allowRuleId: null, blockRuleId: null },
+    ]);
+  });
+
+  it('summarises counts, sources and allow rules', () => {
+    const counts = { total: 10, wholeDomainRules: 5, wholeDomainHosts: 1000, typedRules: 1, typedHosts: 2, pathRules: 3, allowRules: 1 };
+    const summary = formatSummary({
+      oldLock: lock,
+      newLock: { lists: [lock.lists[0], { ...lock.lists[1], commit: commit('d') }] },
+      changed: ['two'],
+      before: { counts, report: { sources: [{ name: 'two.txt', kept: 90, skippedTotal: 5 }] } },
+      after: { counts: { ...counts, total: 12, wholeDomainHosts: 1100 }, report: { sources: [{ name: 'two.txt', kept: 95, skippedTotal: 4 }] } },
+      exceptions: [{ initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', allowRuleId: 3, blockRuleId: 1 }],
+      oldVersion: '0.1.0',
+      newVersion: '0.1.1',
+    });
+    assert.match(summary, /\| Two \(o\/two\) \| `bbbbbbb` \| `ddddddd` \| yes \|/);
+    assert.match(summary, /\| Rules \| 10 \| 12 \| \+2 \|/);
+    assert.match(summary, /\| Whole-domain hosts \| 1,000 \| 1,100 \| \+100 \|/);
+    assert.match(summary, /\| two\.txt \| 90 \| 95 \| 5 \| 4 \|/);
+    assert.match(summary, /`img\.cdn\.test` on `site\.test`: still needed: blocked by rule 1, allowed by rule 3\./);
+    assert.match(summary, /Version: 0\.1\.0 → 0\.1\.1\./);
+  });
+});
