@@ -28,7 +28,12 @@
         { "path": "easylist_adult/adult_adservers.txt", "sha256": "0061e05d59f428f4abaee0d5a9b010a2a200b0f7202da68b23397cf048986be9" },
         { "path": "easylist_adult/adult_thirdparty.txt", "sha256": "20698d9e841fca2cd5b2bc6204142e9aac39e2d576a57a3494373d4a0acf22c7" },
         { "path": "easylist_adult/adult_specific_block.txt", "sha256": "a6e666d47b956bbd3a0ae7416ef260dac279c27527af05cdc1b92a95b9e0defa" },
+        { "path": "easylist/easylist_general_hide.txt", "sha256": "2382fd47a2a754c7d6a014e8bd7372a553c4964d274f32c323a8a7dbbd4c3aff" },
+        { "path": "easylist/easylist_specific_hide.txt", "sha256": "9478c7aa2c30a35ebcf379c2a76d92cfa556e75e054e48196958fdf926db4f8d" },
+        { "path": "easylist/easylist_specific_hide_abp.txt", "sha256": "051793cf719481bb9c84e928702caaed219330aec9f59fbe92003f1d518db602" },
+        { "path": "easylist_adult/adult_specific_hide.txt", "sha256": "4107e258219d3617dd921f00c5e59664af0b698b762a9cdddaa8c55e52dad358" },
         { "path": "easylist/easylist_allowlist.txt", "sha256": "bde64b1d292b91dfe5769e1adacad7a43179b76647a159cbc1e8a852de6782ea" },
+        { "path": "easylist/easylist_allowlist_general_hide.txt", "sha256": "9a562b47478f059b514e34d026dfe24b825cd041903944c2a188205f9e8f36f6" },
         { "path": "easylist_adult/adult_allowlist.txt", "sha256": "79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84" }
       ]
     },

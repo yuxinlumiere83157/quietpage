@@ -4,8 +4,12 @@ import { posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+// Explicit allowlists: any other API permission, and any host permission other than the
+// site script origins or (with element hiding) <all_urls>, fails the check.
 const BASE_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'storage']);
 const SCRIPTED_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'storage', 'scripting']);
+/** The only host permission element hiding may add: it runs on every site. */
+export const COSMETIC_HOST_PERMISSIONS = Object.freeze(['<all_urls>']);
 const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
   'content_scripts',
   'optional_permissions',
@@ -21,8 +25,12 @@ const POPUP_MAX_BYTES = 12288;
 const OPTIONS_MAX_BYTES = 16384;
 const RUNTIME_MAX_BYTES = 32768;
 const SITE_ASSET_MAX_BYTES = 16384;
+const COSMETIC_SCRIPT_MAX_BYTES = 8192;
+const COSMETIC_DATA_MAX_BYTES = 3 * 1024 * 1024;
+const COSMETIC_SCRIPT = 'cosmetic-content.js';
+const COSMETIC_DATA_RE = /^cosmetic\/([a-z][a-z0-9_]*)\.json$/;
 /** Modules of the background worker; the popup and the options page import them too. */
-export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
 const POPUP_FILES = ['popup.html', 'popup.js'];
 const OPTIONS_FILES = ['options.html', 'options.js'];
 const UI_SHARED_FILES = ['i18n.js'];
@@ -148,7 +156,6 @@ export async function checkBudget(distDir, options = {}) {
   const sites = Array.isArray(options?.sites) ? options.sites : [];
   const scriptedSites = sites.filter((site) => Boolean(site?.hasJs || site?.hasCss));
   const dnrSites = sites.filter((site) => Boolean(site?.hasDnr));
-  const hasScriptedSites = scriptedSites.length > 0;
   const errors = [];
 
   let dirStat;
@@ -176,6 +183,10 @@ export async function checkBudget(distDir, options = {}) {
   );
   const fileMap = new Map(actualFiles.map((f) => [f.relPath, f]));
   const totalBytes = actualFiles.reduce((sum, f) => sum + f.size, 0);
+  // Element hiding: per-list data files and the content script that asks for them.
+  const cosmeticDataFiles = actualFiles.filter((file) => COSMETIC_DATA_RE.test(file.relPath));
+  const hasCosmetic = cosmeticDataFiles.length > 0 || fileMap.has(COSMETIC_SCRIPT);
+  const hasScriptedSites = scriptedSites.length > 0 || hasCosmetic;
 
   let jsFiles = 0;
   let cssFiles = 0;
@@ -290,43 +301,33 @@ export async function checkBudget(distDir, options = {}) {
     }
   }
 
+  const rawHostPerms = manifest.host_permissions;
   if (!hasScriptedSites) {
-    const hostPerms = manifest.host_permissions;
-    if (hostPerms !== undefined && !(Array.isArray(hostPerms) && hostPerms.length === 0)) {
+    if (rawHostPerms !== undefined && !(Array.isArray(rawHostPerms) && rawHostPerms.length === 0)) {
       errors.push('Permission expansion not allowed in manifest.host_permissions');
     }
-  } else {
-    // State B: exact host_permissions matching scripted sites' origin + '/*', no wildcards
-    const expectedHosts = [...new Set(scriptedSites.map((site) => `${site.origin}/*`))].sort();
-    const rawHostPerms = manifest.host_permissions;
-    if (!Array.isArray(rawHostPerms)) {
-      errors.push('manifest.host_permissions must be an array for enabled site scripts/styles');
-    } else {
-      const validActualHosts = new Set();
-      for (const pattern of rawHostPerms) {
-        if (typeof pattern !== 'string') {
-          errors.push(`Invalid host_permissions entry: ${JSON.stringify(pattern)}`);
-          continue;
-        }
-        if (isWildcardHostPermission(pattern)) {
-          errors.push(`Wildcard host_permissions pattern not allowed: ${pattern}`);
-        }
-        validActualHosts.add(pattern);
-      }
-      const actualHosts = [...validActualHosts].sort();
-      const expectedHostSet = new Set(expectedHosts);
-      for (const expected of expectedHosts) {
-        if (!validActualHosts.has(expected)) {
-          errors.push(`Missing required host_permissions entry: ${expected}`);
-        }
-      }
-      for (const actual of actualHosts) {
-        if (!expectedHostSet.has(actual)) {
-          errors.push(`Unexpected host_permissions entry not allowed: ${actual}`);
-        }
-      }
+  } else if (!Array.isArray(rawHostPerms) || rawHostPerms.some((pattern) => typeof pattern !== 'string')) {
+    errors.push('manifest.host_permissions must be an array of match patterns');
+  } else if (hasCosmetic) {
+    // Element hiding: exactly <all_urls>, which also covers the site script origins.
+    if (rawHostPerms.join('\n') !== COSMETIC_HOST_PERMISSIONS.join('\n')) {
+      errors.push(`Element hiding requires host_permissions to be exactly ${JSON.stringify(COSMETIC_HOST_PERMISSIONS)}, got ${JSON.stringify(rawHostPerms)}`);
     }
-
+  } else {
+    // Site scripts only: exactly their origins + '/*', no wildcards.
+    const expectedHosts = [...new Set(scriptedSites.map((site) => `${site.origin}/*`))].sort();
+    const actualHosts = [...new Set(rawHostPerms)].sort();
+    for (const pattern of actualHosts) {
+      if (isWildcardHostPermission(pattern)) errors.push(`Wildcard host_permissions pattern not allowed: ${pattern}`);
+    }
+    for (const expected of expectedHosts) {
+      if (!actualHosts.includes(expected)) errors.push(`Missing required host_permissions entry: ${expected}`);
+    }
+    for (const actual of actualHosts) {
+      if (!expectedHosts.includes(actual)) errors.push(`Unexpected host_permissions entry not allowed: ${actual}`);
+    }
+  }
+  if (hasScriptedSites) {
     // State B: per-site JS & CSS files and 16 KiB single-file budgets
     for (const site of sites) {
       if (site?.hasJs) {
@@ -352,6 +353,10 @@ export async function checkBudget(distDir, options = {}) {
         }
       }
     }
+  }
+
+  if (hasCosmetic) {
+    await checkCosmetic(fileMap, cosmeticDataFiles, manifest, expectedFiles, expectedJsFiles, errors);
   }
 
   const optionsUi = manifest.options_ui;
@@ -486,6 +491,104 @@ export async function checkBudget(distDir, options = {}) {
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     errors,
   };
+}
+
+/**
+ * A selector that cannot end its rule early: no newline, no comment, and braces or semicolons
+ * only inside quoted strings (`[data-x^="{"]`). The compiler has already parsed every selector;
+ * this guards the data files against anything that would change the injected stylesheet.
+ */
+export function isHideSelector(value) {
+  if (typeof value !== 'string' || value.length === 0 || value !== value.trim()) return false;
+  if (/[\r\n]/.test(value) || value.includes('/*')) return false;
+  let quote = null;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '\\') {
+      i++;
+    } else if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '{' || char === '}' || char === ';') {
+      return false;
+    }
+  }
+  return quote === null;
+}
+
+function isStringArray(value, check) {
+  return Array.isArray(value) && value.every(check);
+}
+
+/** Problems with one list's element hiding data, as written by the compiler. */
+export function cosmeticDataErrors(data) {
+  const errors = [];
+  const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const isHost = (value) => typeof value === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value);
+  if (!isMap(data) || Object.keys(data).sort().join() !== 'elemHide,generic,genericHide,sites') {
+    return ['expected { generic, sites, genericHide, elemHide }'];
+  }
+  const { generic, sites } = data;
+  if (!isMap(generic) || Object.keys(generic).sort().join() !== 'classes,ids,other') {
+    errors.push('generic must be { ids, classes, other }');
+  } else {
+    for (const key of ['ids', 'classes']) {
+      if (!isMap(generic[key]) || !Object.values(generic[key]).every((list) => isStringArray(list, isHideSelector))) {
+        errors.push(`generic.${key} must map names to selector arrays`);
+      }
+    }
+    if (!isStringArray(generic.other, isHideSelector)) errors.push('generic.other must be a selector array');
+  }
+  if (!isMap(sites)) {
+    errors.push('sites must be an object');
+  } else {
+    for (const [host, rules] of Object.entries(sites)) {
+      const keys = Object.keys(rules ?? {});
+      if (!isHost(host) || !isMap(rules) || keys.length === 0 ||
+          keys.some((key) => !['hide', 'allow', 'exclude', 'genericExclude'].includes(key)) ||
+          !Object.values(rules).every((list) => isStringArray(list, isHideSelector))) {
+        errors.push(`invalid site entry: ${host}`);
+        break;
+      }
+    }
+  }
+  for (const key of ['genericHide', 'elemHide']) {
+    if (!isStringArray(data[key], isHost)) errors.push(`${key} must be a host array`);
+  }
+  return errors;
+}
+
+/** Element hiding: the content script, one data file per declared list ruleset, and budgets. */
+async function checkCosmetic(fileMap, dataFiles, manifest, expectedFiles, expectedJsFiles, errors) {
+  expectedFiles.add(COSMETIC_SCRIPT);
+  expectedJsFiles.add(COSMETIC_SCRIPT);
+  const script = fileMap.get(COSMETIC_SCRIPT);
+  if (!script) {
+    errors.push(`Missing element hiding content script: ${COSMETIC_SCRIPT}`);
+  } else if (script.size > COSMETIC_SCRIPT_MAX_BYTES) {
+    errors.push(`${COSMETIC_SCRIPT} exceeds 8 KiB budget: ${script.size} bytes`);
+  }
+  if (dataFiles.length === 0) errors.push('Element hiding content script without element hiding data');
+  const rulesets = new Set((manifest.declarative_net_request?.rule_resources ?? []).map((res) => res?.id));
+  let dataBytes = 0;
+  for (const file of dataFiles) {
+    expectedFiles.add(file.relPath);
+    dataBytes += file.size;
+    const ruleset = COSMETIC_DATA_RE.exec(file.relPath)[1];
+    if (!rulesets.has(ruleset)) errors.push(`Element hiding data for an undeclared list ruleset: ${file.relPath}`);
+    let data;
+    try {
+      data = JSON.parse(await readFile(file.fullPath, 'utf8'));
+    } catch (err) {
+      errors.push(`Invalid element hiding JSON in ${file.relPath}: ${err.message}`);
+      continue;
+    }
+    for (const problem of cosmeticDataErrors(data)) errors.push(`${file.relPath}: ${problem}`);
+  }
+  if (dataBytes > COSMETIC_DATA_MAX_BYTES) {
+    errors.push(`Element hiding data exceeds 3 MiB budget: ${dataBytes} bytes`);
+  }
 }
 
 /**

@@ -11,7 +11,7 @@ use std::fmt;
 /// [`SkipCounts`] and the report learn about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SkipReason {
-    /// Element hiding or scriptlet rule (`##`, `#@#`, `#?#`, `#$#`).
+    /// Element hiding or scriptlet rule (`##`, `#@#`, `#?#`, `#$#`, …), in a network rule pass.
     Cosmetic,
     /// An `@@` exception that is not a whole-host third-party allow.
     Exception,
@@ -43,11 +43,21 @@ pub enum SkipReason {
     /// A host or path rule with an empty option list, embedded whitespace or
     /// control characters, or (path rules) several `$` so that the options are ambiguous.
     Malformed,
+    /// An element hiding rule in extended syntax that a stylesheet cannot express
+    /// (`#?#`, `:has-text()`, `:-abp-contains()`, `:xpath()`, `:style()`, …).
+    Procedural,
+    /// A rule that runs script or injects styles (`#$#`, `#%#`, `##+js(…)`,
+    /// `##selector {property: value}`).
+    Scriptlet,
+    /// An element hiding selector that is not valid CSS, or uses something a
+    /// stylesheet cannot match (pseudo-elements, namespaces, unknown pseudo-classes).
+    /// Counted per selector, so one rule with several selectors can count more than once.
+    InvalidSelector,
 }
 
 impl SkipReason {
     /// Every reason, in report order.
-    pub const ALL: [SkipReason; 14] = [
+    pub const ALL: [SkipReason; 17] = [
         SkipReason::Cosmetic,
         SkipReason::Exception,
         SkipReason::PathException,
@@ -62,6 +72,9 @@ impl SkipReason {
         SkipReason::GenericPattern,
         SkipReason::InvalidDomain,
         SkipReason::Malformed,
+        SkipReason::Procedural,
+        SkipReason::Scriptlet,
+        SkipReason::InvalidSelector,
     ];
 
     /// Stable camelCase key used in the JSON report.
@@ -87,6 +100,9 @@ impl SkipReason {
             SkipReason::GenericPattern => "genericPattern",
             SkipReason::InvalidDomain => "invalidDomain",
             SkipReason::Malformed => "malformed",
+            SkipReason::Procedural => "procedural",
+            SkipReason::Scriptlet => "scriptlet",
+            SkipReason::InvalidSelector => "invalidSelector",
         }
     }
 }
@@ -125,6 +141,9 @@ pub struct SkipCounts {
     generic_pattern: u64,
     invalid_domain: u64,
     malformed: u64,
+    procedural: u64,
+    scriptlet: u64,
+    invalid_selector: u64,
 }
 
 impl SkipCounts {
@@ -144,6 +163,9 @@ impl SkipCounts {
             SkipReason::GenericPattern => &mut self.generic_pattern,
             SkipReason::InvalidDomain => &mut self.invalid_domain,
             SkipReason::Malformed => &mut self.malformed,
+            SkipReason::Procedural => &mut self.procedural,
+            SkipReason::Scriptlet => &mut self.scriptlet,
+            SkipReason::InvalidSelector => &mut self.invalid_selector,
         }
     }
 
@@ -169,6 +191,9 @@ impl SkipCounts {
             SkipReason::GenericPattern => self.generic_pattern,
             SkipReason::InvalidDomain => self.invalid_domain,
             SkipReason::Malformed => self.malformed,
+            SkipReason::Procedural => self.procedural,
+            SkipReason::Scriptlet => self.scriptlet,
+            SkipReason::InvalidSelector => self.invalid_selector,
         }
     }
 
@@ -200,6 +225,9 @@ mod tests {
             SkipReason::GenericPattern => 11,
             SkipReason::InvalidDomain => 12,
             SkipReason::Malformed => 13,
+            SkipReason::Procedural => 14,
+            SkipReason::Scriptlet => 15,
+            SkipReason::InvalidSelector => 16,
         }
     }
 

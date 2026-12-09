@@ -1,6 +1,6 @@
 {
   "name": "quietpage",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -17,6 +17,7 @@
     "smoke:pause": "node tests/pause/smoke.mjs",
     "smoke:settings": "node tests/pause/smoke.mjs --settings",
     "smoke:upgrade": "node tests/pause/smoke.mjs --upgrade",
+    "smoke:cosmetic": "node tests/cosmetic/smoke.mjs",
     "perf": "node tests/perf/benchmark.mjs",
     "smoke": "node build.mjs --mode demo --lists lists.lock.json && node smoke.mjs"
   }

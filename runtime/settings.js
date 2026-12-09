@@ -3,7 +3,8 @@
 // The stored settings are the source of truth. applySettings() derives from them:
 // - which list rulesets are enabled (declarativeNetRequest.updateEnabledRulesets);
 // - all dynamic rules: one allowAllRequests rule per paused origin, then the custom rules;
-// - the site script registrations (pause-sync.js), when the build has site scripts.
+// - the content script registrations (pause-sync.js): site scripts, and the element hiding
+//   script while a list with element hiding rules is on.
 // Chrome resets enabled rulesets to the manifest defaults when the extension is updated,
 // so the background worker applies the settings again after every install and update.
 import { LISTS } from './lists.js';
@@ -160,7 +161,10 @@ export async function applySettings(settings, api = chrome) {
     await dnr.updateDynamicRules({ removeRuleIds: existing.map(rule => rule.id), addRules: desired });
   }
 
-  if (api.scripting) await syncSiteScripts(undefined, api);
+  if (api.scripting) {
+    const cosmetic = LISTS.some(list => list.cosmetic && settings.lists[list.ruleset]);
+    await syncSiteScripts(undefined, api, { cosmetic });
+  }
 }
 
 export async function loadSettings(api = chrome, lists = LISTS) {

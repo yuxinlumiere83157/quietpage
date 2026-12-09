@@ -147,7 +147,7 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   assert.equal(prodManifest.background?.type, 'module');
   assert.match(prodManifest.background?.service_worker || '', /^background\.js\?v=[0-9a-f]{8}$/);
 
-  const runtimeFiles = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+  const runtimeFiles = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
   const runtimeBytes = (await Promise.all(runtimeFiles.map(name => stat(join(dir, 'dist', name)))))
     .reduce((sum, info) => sum + info.size, 0);
   assert.ok(runtimeBytes <= 32768, `background modules exceeded 32 KiB: ${runtimeBytes}`);
@@ -266,6 +266,7 @@ test('build CLI produces byte-identical LF outputs regardless of CRLF or LF sour
   for (const file of [
     'anti_ad.json',
     'background.js',
+    'cosmetic.js',
     'custom-rules.js',
     'i18n.js',
     'lists.js',

@@ -28,12 +28,14 @@
 
 mod abp;
 mod compile;
+mod cosmetic;
 mod dnr;
 mod domain;
 mod error;
 mod exceptions;
 mod plain;
 mod report;
+mod selector;
 mod skip;
 mod source;
 
@@ -42,6 +44,10 @@ mod tests;
 
 pub use abp::AbpList;
 pub use compile::{Compilation, compile, compile_with_report};
+pub use cosmetic::{
+    CosmeticCompilation, CosmeticOutputReport, CosmeticReport, CosmeticRules, CosmeticSourceReport,
+    GenericRules, SiteRules, compile_cosmetic,
+};
 pub use dnr::{
     Action, Condition, DEFAULT_BLOCK_TYPES, DnrRule, DomainType, GROUP_SIZE, PathFilter, Priority,
     ResourceType, RuleAction, TypedCondition,

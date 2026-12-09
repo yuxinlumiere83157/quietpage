@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { attachPageSession, closeBrowserCleanly, launchBrowser } from '../perf/benchmark.mjs';
 import { DEFAULT_BROWSER, DEFAULT_DIST_DIR } from '../perf/lib.mjs';
+import { setAllListsEnabled } from '../list-switches.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const FIXTURE_PATH = join(REPO_ROOT, 'tests/fixtures/sites/amazon-au/dom-fixture.html');
@@ -22,8 +23,9 @@ function parseArgs(argv, env = process.env) {
     const a = argv[i];
     if (a === '--extension' || a === '--dist') opts.distDir = resolve(argv[++i]);
     else if (a === '--browser') opts.browser = argv[++i];
+    else if (a === '--keep-lists') opts.keepLists = true;
     else if (a === '-h' || a === '--help') {
-      console.log('Usage: node tests/amazon-au/replay.mjs [--extension <distDir>] [--browser <path>]');
+      console.log('Usage: node tests/amazon-au/replay.mjs [--extension <distDir>] [--browser <path>] [--keep-lists]');
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${a}`);
@@ -162,10 +164,10 @@ async function createSession(opts, profileDir) {
   };
   const togglePause = async (siteUrl, shouldPause) => {
     await openPopup(siteUrl);
-    const label = shouldPause ? '暂停此站点' : '恢复此站点';
-    await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(label)}`);
+    const label = shouldPause ? 'pause' : 'resume';
+    await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(label)}`);
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
     return evaluate('chrome.scripting.getRegisteredContentScripts()');
   };
   const close = () => closeBrowserCleanly(browser.proc, browser.cdp);
@@ -292,11 +294,13 @@ async function main() {
   const session = await createSession(opts, profileDir);
 
   try {
+    // Site rules alone; see tests/list-switches.mjs.
+    if (!opts.keepLists) await setAllListsEnabled(session, false);
     const version = await session.cdp.send('Browser.getVersion');
 
     // 1. Verify dynamic registrations: amazon_au:css only (no amazon_au:js), msn:js & trademe:css intact
     await session.openPopup(`${TARGET_ORIGIN}/`);
-    await session.waitFor("document.querySelector('#toggle')?.textContent === '暂停此站点'");
+    await session.waitFor("document.querySelector('#toggle')?.dataset.action === 'pause'");
     const initialScripts = await session.evaluate('chrome.scripting.getRegisteredContentScripts()');
     const amzCss = initialScripts.find((s) => s.id === 'amazon_au:css');
     const amzJs = initialScripts.find((s) => s.id === 'amazon_au:js');

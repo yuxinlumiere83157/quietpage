@@ -436,7 +436,10 @@ export function bundleLists(listsTemplate, lists) {
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
-const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
+/** Element hiding content script, added when a list has element hiding rules. */
+const COSMETIC_CONTENT_SCRIPT = 'cosmetic-content.js';
+const COSMETIC_DIR = 'cosmetic';
 const UI_FILES = ['popup.html', 'popup.js', 'options.html', 'options.js'];
 
 async function readPackageVersion(root) {
@@ -482,6 +485,8 @@ async function main() {
       domains: { type: 'string', multiple: true, default: [] },
       lists: { type: 'string' },
       exceptions: { type: 'string' },
+      // Where the per-list compile reports go (default target/compile-reports).
+      'report-dir': { type: 'string' },
     },
   });
   if (values.lists !== undefined && values.domains.length > 0) {
@@ -603,7 +608,7 @@ async function main() {
   }
 
   const keepNames = new Set(['manifest.json']);
-  /** @type {{ ruleset: string, name: string, homepage: string, license: string, defaultEnabled: boolean, rules?: number, allowRuleIds?: number[] }[]} */
+  /** @type {{ ruleset: string, name: string, homepage: string, license: string, defaultEnabled: boolean, rules?: number, allowRuleIds?: number[], cosmetic?: string }[]} */
   const lists = [];
   const compileJobs = [];
   if (values.lists !== undefined) {
@@ -623,7 +628,9 @@ async function main() {
         ruleset,
         enabled: list.defaultEnabled,
         inputs: [resolve(dirname(lockPath), list.output)],
-        report: resolve(root, 'target', 'compile-reports', ruleset + '.json'),
+        report: resolve(values['report-dir'] ?? resolve(root, 'target', 'compile-reports'), ruleset + '.json'),
+        // Element hiding needs the background worker, which only production builds have.
+        ...(isProd ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json` } : {}),
       });
     }
   } else if (values.domains.length > 0) {
@@ -648,6 +655,9 @@ async function main() {
       : existsSync(defaultExceptionsPath)
         ? defaultExceptionsPath
         : null;
+    // Start from an empty data directory, so a list that lost its element hiding rules
+    // leaves no stale file behind.
+    await rm(resolve(out, COSMETIC_DIR), { recursive: true, force: true });
     for (const job of compileJobs) {
       const compilerArgs = [
         'run',
@@ -659,6 +669,7 @@ async function main() {
         ...(exceptionsPath ? ['--exceptions', exceptionsPath] : []),
         '--report',
         job.report,
+        ...(job.cosmetic ? ['--cosmetic', resolve(out, job.cosmetic)] : []),
         ...job.inputs,
         resolve(out, job.ruleset + '.json'),
       ];
@@ -675,8 +686,20 @@ async function main() {
         path: job.ruleset + '.json',
       });
       keepNames.add(job.ruleset + '.json');
+      if (job.cosmetic) {
+        // Lists without element hiding rules get no data file.
+        const { output } = JSON.parse(await readFile(job.report, 'utf8')).cosmetic;
+        if (output.genericSelectors + output.siteSelectors > 0) {
+          list.cosmetic = job.cosmetic;
+          keepNames.add(COSMETIC_DIR);
+        } else {
+          await rm(resolve(out, job.cosmetic));
+        }
+      }
     }
   }
+  const hasCosmetic = lists.some((list) => list.cosmetic !== undefined);
+  if (!hasCosmetic) await rm(resolve(out, COSMETIC_DIR), { recursive: true, force: true });
 
   if (!manifest.content_scripts.length) delete manifest.content_scripts;
   if (!manifest.declarative_net_request.rule_resources.length) {
@@ -689,6 +712,7 @@ async function main() {
   // the options page and their translations.
   const hasUi = isProd && compileJobs.length > 0;
   const needsRuntime = hasUi || (isProd && dynamicSites.length > 0);
+  const needsScripting = isProd && (dynamicSites.length > 0 || hasCosmetic);
   if (hasUi) manifest.permissions.push('activeTab');
   if (needsRuntime) {
     if (!manifest.permissions.includes('declarativeNetRequest')) {
@@ -703,6 +727,7 @@ async function main() {
       'settings.js': await read('runtime/settings.js'),
       'custom-rules.js': await read('runtime/custom-rules.js'),
       'lists.js': bundleLists(listsTemplate, lists),
+      'cosmetic.js': await read('runtime/cosmetic.js'),
     };
     const swHash = createHash('sha256');
     for (const name of RUNTIME_MODULES) {
@@ -711,9 +736,16 @@ async function main() {
     }
     manifest.background = { service_worker: `background.js?v=${swHash.digest('hex').slice(0, 8)}`, type: 'module' };
   }
-  if (isProd && dynamicSites.length > 0) {
+  if (needsScripting) {
     manifest.permissions.push('scripting');
-    manifest.host_permissions = [...new Set(dynamicSites.map((s) => s.origin + '/*'))].sort();
+    // Element hiding runs on every site, so it needs access to all of them; otherwise only
+    // the origins of the site scripts.
+    manifest.host_permissions = hasCosmetic
+      ? ['<all_urls>']
+      : [...new Set(dynamicSites.map((s) => s.origin + '/*'))].sort();
+  }
+  if (hasCosmetic) {
+    assets.set(COSMETIC_CONTENT_SCRIPT, await readSourceText(resolve(root, 'runtime', COSMETIC_CONTENT_SCRIPT)));
   }
   if (hasUi) {
     manifest.default_locale = 'en';

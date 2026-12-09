@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 
 import {attachPageSession, closeBrowserCleanly, launchBrowser} from '../perf/benchmark.mjs';
 import {DEFAULT_BROWSER} from '../perf/lib.mjs';
+import {setAllListsEnabled} from '../list-switches.mjs';
 import {
   DEFAULT_FIXTURE_PATH,
   TEST_ONLY_FILTERS,
@@ -28,6 +29,8 @@ Reuses local HTTP server, headless Edge/Chrome launcher, and product pause popup
 
 Options:
   --fixture <path>      Path to JSON fixture (default: tests/msn-feed/fixtures/synthetic.json)
+  --keep-lists          Keep the block lists on (by default they are switched off, so that only
+                        the site rule hides anything; see tests/list-switches.mjs)
   --real-fixture        Load captured real Declarative Shadow DOM fixture (tests/fixtures/sites/msn-feed/dom-fixture.html)
   --extension <dir>     Built extension directory to test real product behavior + pause/enable/pause
   --site-url <url>      Optional site URL when using --extension (e.g. https://www.msn.com/en-nz)
@@ -78,6 +81,9 @@ function parseArgs(argv, env = process.env) {
         break;
       case '--browser':
         opts.browser = next();
+        break;
+      case '--keep-lists':
+        opts.keepLists = true;
         break;
       case '--serve-only':
         opts.serveOnly = true;
@@ -192,10 +198,10 @@ function createBrowserSession({browserBinary, extensionDir, profileDir}) {
 
   async function togglePause(siteUrl, shouldPause) {
     await openPopup(siteUrl);
-    const expectedLabel = shouldPause ? '暂停此站点' : '恢复此站点';
-    await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(expectedLabel)}`);
+    const expectedLabel = shouldPause ? 'pause' : 'resume';
+    await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(expectedLabel)}`);
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
   }
 
   return {
@@ -278,11 +284,13 @@ async function verifyFeedCycle(session, {url, fixture, filterActive, label}) {
   });
 }
 
-async function runWithTempProfile({browserBinary, extensionDir}, fn) {
+async function runWithTempProfile({browserBinary, extensionDir, keepLists}, fn) {
   const profileDir = await mkdtemp(join(os.tmpdir(), 'quietpage-msn-feed-replay-'));
   const session = createBrowserSession({browserBinary, extensionDir, profileDir});
   try {
     const handles = await session.start();
+    // Site rules alone; see tests/list-switches.mjs.
+    if (extensionDir && !keepLists) await setAllListsEnabled(session, false);
     return await fn(session, handles);
   } finally {
     await session.stop();
@@ -310,7 +318,7 @@ async function runRealFixtureProductAcceptance({opts, passed}) {
   let filterStats = null;
 
   await runWithTempProfile(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, keepLists: opts.keepLists},
     async (session, {cdp, sid}) => {
       browserVersion = await cdp.send('Browser.getVersion');
       let deliveryError = null;
@@ -537,7 +545,7 @@ async function main() {
       const targetUrl = opts.siteUrl || server.url;
       const targetOrigin = new URL(targetUrl).origin;
       await runWithTempProfile(
-        {browserBinary: opts.browser, extensionDir: opts.extensionDir},
+        {browserBinary: opts.browser, extensionDir: opts.extensionDir, keepLists: opts.keepLists},
         async (session, {cdp, sid}) => {
           let deliveryError = null;
           if (opts.siteUrl && targetUrl.startsWith('https://')) {

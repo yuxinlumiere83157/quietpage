@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { checkBudget } from './check-budget.mjs';
+import { checkBudget, cosmeticDataErrors, isHideSelector } from './check-budget.mjs';
 
 const execFileAsync = promisify(execFile);
 const scriptPath = fileURLToPath(new URL('./check-budget.mjs', import.meta.url));
@@ -43,6 +43,7 @@ const runtimeFiles = {
   'settings.js': "import './pause-sync.js';",
   'custom-rules.js': 'export {};',
   'lists.js': 'export const LISTS = [];',
+  'cosmetic.js': 'export {};',
 };
 /** Popup, options page and translations. */
 const uiFiles = {
@@ -309,10 +310,10 @@ describe('checkBudget', () => {
         const result = await checkBudget(dir, { sites: multiSites });
         assert.equal(result.ok, true);
         assert.deepEqual(result.errors, []);
-        assert.equal(result.metrics.files, 19);
+        assert.equal(result.metrics.files, 20);
         assert.equal(result.metrics.rules, 4);
         assert.equal(result.metrics.requestDomains, 5);
-        assert.equal(result.metrics.jsFiles, 9);
+        assert.equal(result.metrics.jsFiles, 10);
         assert.equal(result.metrics.cssFiles, 2);
         assert.equal(result.metrics.backgroundEntries, 1);
 
@@ -425,6 +426,7 @@ describe('checkBudget', () => {
         'settings.js': 'e'.repeat(8192),
         'custom-rules.js': 'f'.repeat(8192),
         'lists.js': 'g'.repeat(4096),
+        'cosmetic.js': '',
         'alpha.js': 'c'.repeat(16384),
         'alpha.css': 'd'.repeat(16384),
       },
@@ -544,8 +546,8 @@ describe('checkBudget', () => {
             '--rules-dir',
             rulesDir,
           ]);
-          assert.match(stdout, /files: 11/);
-          assert.match(stdout, /js: 6, css: 2, background: 1/);
+          assert.match(stdout, /files: 12/);
+          assert.match(stdout, /js: 7, css: 2, background: 1/);
 
           // Disabling news makes news.js / news host_permission unexpected -> fails
           await assert.rejects(
@@ -630,6 +632,91 @@ describe('checkBudget', () => {
       const result = await checkBudget(dir);
       assert.equal(result.ok, false);
       assert.ok(result.errors.some((e) => e.includes('Duplicate DNR rule ID 2')));
+    });
+  });
+  describe('element hiding', () => {
+    const cosmeticData = {
+      generic: { ids: { ad: ['#ad'] }, classes: { banner: ['.banner'] }, other: ['[data-ad]'] },
+      sites: { 'news.example': { hide: ['.promo'], allow: ['.banner'] } },
+      genericHide: ['shop.example'],
+      elemHide: [],
+    };
+    const cosmeticManifest = {
+      ...baseManifest,
+      ...uiManifest,
+      permissions: ['declarativeNetRequest', 'activeTab', 'storage', 'scripting'],
+      host_permissions: ['<all_urls>'],
+    };
+    const cosmeticFiles = {
+      'anti_ad.json': baseRules,
+      ...runtimeFiles,
+      ...uiFiles,
+      'cosmetic-content.js': '// content script',
+      'cosmetic/anti_ad.json': cosmeticData,
+    };
+    const sites = [{ id: 'alpha', origin: 'https://alpha.example', hasJs: false, hasCss: true, hasDnr: false }];
+
+    it('allows <all_urls> and nothing else beyond the existing permissions', async () => {
+      await withTempDist({ ...cosmeticFiles, 'manifest.json': cosmeticManifest, 'alpha.css': '.x{}' }, async (dir) => {
+        const result = await checkBudget(dir, { sites });
+        assert.deepEqual(result.errors, []);
+      });
+      const badCases = [
+        [{ host_permissions: ['<all_urls>', 'https://alpha.example/*'] }, 'host_permissions'],
+        [{ host_permissions: ['*://*/*'] }, 'host_permissions'],
+        [{ host_permissions: ['https://alpha.example/*'] }, 'host_permissions'],
+        [{ host_permissions: undefined }, 'host_permissions'],
+        [{ permissions: [...cosmeticManifest.permissions, 'tabs'] }, 'Permission expansion not allowed: tabs'],
+        [{ permissions: [...cosmeticManifest.permissions, 'webRequest'] }, 'Permission expansion not allowed: webRequest'],
+        [{ optional_host_permissions: ['<all_urls>'] }, 'optional_host_permissions'],
+        [{ content_scripts: [{ matches: ['<all_urls>'], js: ['cosmetic-content.js'] }] }, 'content_scripts'],
+      ];
+      for (const [change, message] of badCases) {
+        await withTempDist({ ...cosmeticFiles, 'manifest.json': { ...cosmeticManifest, ...change }, 'alpha.css': '.x{}' }, async (dir) => {
+          const result = await checkBudget(dir, { sites });
+          assert.equal(result.ok, false, JSON.stringify(change));
+          assert.ok(result.errors.some((e) => e.includes(message)), `${JSON.stringify(change)}: ${result.errors.join('; ')}`);
+        });
+      }
+    });
+
+    it('rejects <all_urls> without element hiding data', async () => {
+      const { 'cosmetic-content.js': _, 'cosmetic/anti_ad.json': __, ...files } = cosmeticFiles;
+      await withTempDist({ ...files, 'manifest.json': cosmeticManifest, 'alpha.css': '.x{}' }, async (dir) => {
+        const result = await checkBudget(dir, { sites });
+        assert.ok(result.errors.some((e) => e.includes('Wildcard host_permissions pattern not allowed: <all_urls>')));
+      });
+    });
+
+    it('checks the data files and the content script', async () => {
+      const cases = [
+        [{ 'cosmetic/other.json': cosmeticData }, 'undeclared list ruleset'],
+        [{ 'cosmetic/anti_ad.json': { ...cosmeticData, extra: [] } }, 'expected { generic, sites, genericHide, elemHide }'],
+        [{ 'cosmetic/anti_ad.json': { ...cosmeticData, generic: { ...cosmeticData.generic, other: ['a{}b'] } } }, 'generic.other'],
+        [{ 'cosmetic/anti_ad.json': '{' }, 'Invalid element hiding JSON'],
+        [{ 'cosmetic-content.js': 'x'.repeat(8193) }, '8 KiB'],
+        [{ 'cosmetic-extra.js': '// extra' }, 'Extra script/style/document file not allowed: cosmetic-extra.js'],
+      ];
+      for (const [change, message] of cases) {
+        await withTempDist({ ...cosmeticFiles, ...change, 'manifest.json': cosmeticManifest }, async (dir) => {
+          const result = await checkBudget(dir, {});
+          assert.equal(result.ok, false);
+          assert.ok(result.errors.some((e) => e.includes(message)), `${message}: ${result.errors.join('; ')}`);
+        });
+      }
+      const { 'cosmetic/anti_ad.json': _, ...withoutData } = cosmeticFiles;
+      await withTempDist({ ...withoutData, 'manifest.json': cosmeticManifest }, async (dir) => {
+        assert.ok((await checkBudget(dir, {})).errors.includes('Element hiding content script without element hiding data'));
+      });
+    });
+
+    it('accepts selectors whose braces are inside strings only', () => {
+      for (const ok of ['.ad', '[data-click^="{\\"x"]', "a[href*='}']", '#\\31 23']) assert.equal(isHideSelector(ok), true, ok);
+      for (const bad of ['', ' .ad', '.a{display:block}', '.a;b', '.a /* c */', '[x="open', '.a\n.b']) {
+        assert.equal(isHideSelector(bad), false, bad);
+      }
+      assert.deepEqual(cosmeticDataErrors(cosmeticData), []);
+      assert.deepEqual(cosmeticDataErrors({ ...cosmeticData, elemHide: ['not a host'] }), ['elemHide must be a host array']);
     });
   });
 });

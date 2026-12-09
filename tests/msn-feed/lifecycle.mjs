@@ -6,6 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 
 import {attachPageSession, closeBrowserCleanly, launchBrowser} from '../perf/benchmark.mjs';
+import {setAllListsEnabled} from '../list-switches.mjs';
 import {DEFAULT_BROWSER, round2, summarizeMetric} from '../perf/lib.mjs';
 import {sampleWindowsProcessTreeMemory} from '../perf/win-memory.mjs';
 import {analyzeHeapSnapshot, captureHeapSnapshot, forceGarbageCollection} from './heap-snapshot.mjs';
@@ -37,6 +38,8 @@ Options:
   --seed <n>            Deterministic PRNG seed (default: 20261203)
   --snapshot-dir <dir>  Optional local directory to persist .heapsnapshot files (outside git)
   --out <file>          Optional JSON report output file
+  --keep-lists          Keep the block lists on (by default they are switched off, so that only
+                        the site rule hides anything; see tests/list-switches.mjs)
   --report-only         Do not exit non-zero on product defect findings (for baseline evidence capture)
   -h, --help            Show this help
 `);
@@ -63,6 +66,7 @@ export function parseArgs(argv, env = process.env) {
     snapshotDir: null,
     out: null,
     reportOnly: false,
+    keepLists: false,
     help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -90,6 +94,9 @@ export function parseArgs(argv, env = process.env) {
         break;
       case '--browser':
         opts.browser = next();
+        break;
+      case '--keep-lists':
+        opts.keepLists = true;
         break;
       case '--sessions':
         opts.sessions = parseIntOpt(next(), '--sessions', 1);
@@ -119,7 +126,7 @@ export function parseArgs(argv, env = process.env) {
   return opts;
 }
 
-async function runWithSession({browserBinary, extensionDir, html, siteUrl}, fn) {
+async function runWithSession({browserBinary, extensionDir, html, siteUrl, keepLists}, fn) {
   const profileDir = await mkdtemp(join(os.tmpdir(), 'quietpage-msn-lifecycle-'));
   const targetOrigin = new URL(siteUrl).origin;
   let browser = null;
@@ -208,15 +215,15 @@ async function runWithSession({browserBinary, extensionDir, html, siteUrl}, fn) 
 
     async function setPaused(shouldPause) {
       await openPopup(targetOrigin + '/');
-      const wantLabel = shouldPause ? '暂停此站点' : '恢复此站点';
-      const alreadyLabel = shouldPause ? '恢复此站点' : '暂停此站点';
+      const wantAction = shouldPause ? 'pause' : 'resume';
+      const otherAction = shouldPause ? 'resume' : 'pause';
       await waitFor(
-        `(() => { const t = document.querySelector('#toggle')?.textContent; return t === ${JSON.stringify(wantLabel)} || t === ${JSON.stringify(alreadyLabel)}; })()`,
+        `(() => { const t = document.querySelector('#toggle')?.dataset.action; return t === ${JSON.stringify(wantAction)} || t === ${JSON.stringify(otherAction)}; })()`,
       );
-      const currentLabel = await evaluate("document.querySelector('#toggle')?.textContent");
-      if (currentLabel === wantLabel) {
+      const currentAction = await evaluate("document.querySelector('#toggle')?.dataset.action");
+      if (currentAction === wantAction) {
         await evaluate("document.querySelector('#toggle').click()");
-        await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+        await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
       }
     }
 
@@ -259,6 +266,8 @@ async function runWithSession({browserBinary, extensionDir, html, siteUrl}, fn) 
       sampleProcessTree,
     };
 
+    // Site rules alone; see tests/list-switches.mjs.
+    if (!keepLists) await setAllListsEnabled(session, false);
     const result = await fn(session);
     if (deliveryError) throw deliveryError;
     return result;
@@ -275,7 +284,7 @@ async function runWithSession({browserBinary, extensionDir, html, siteUrl}, fn) 
 async function runBenchmarkSession({opts, html, group, sessionIndex}) {
   const filterActive = group === 'enabled';
   return runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       if (filterActive) {
         await session.setPaused(false);
@@ -458,7 +467,7 @@ async function runLifecycleEdgeCases({opts, html}) {
 
   // --- Case 1: Negative Control + Steady-State Card/Layout Removal GC Proof ---
   cases.negativeControlAndSteadyRemoval = await runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       browserVersion = session.browserVersion;
       await session.setPaused(false);
@@ -528,7 +537,7 @@ async function runLifecycleEdgeCases({opts, html}) {
 
   // --- Case 2: Permanent removal of top-level <entry-point> with no subsequent feed mutations ---
   cases.permanentRemoveEntryPoint = await runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       await session.setPaused(false);
       await session.navigate(opts.siteUrl);
@@ -584,7 +593,7 @@ async function runLifecycleEdgeCases({opts, html}) {
 
   // --- Case 3: Permanent removal of light-DOM wrapper containing <entry-point> ---
   cases.permanentRemoveWrapper = await runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       await session.setPaused(false);
       await session.navigate(opts.siteUrl);
@@ -613,7 +622,7 @@ async function runLifecycleEdgeCases({opts, html}) {
 
   // --- Case 4: Move full subtrees to other containers (light DOM & shadow DOM) + inline display + reattach ---
   cases.moveSubtreesToOtherContainers = await runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       await session.setPaused(false);
       await session.navigate(opts.siteUrl);
@@ -681,7 +690,7 @@ async function runLifecycleEdgeCases({opts, html}) {
 
   // --- Case 5: Replace <entry-point> after initial bootstrap (topObs disconnected) ---
   cases.replaceEntryPointAfterBootstrap = await runWithSession(
-    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl},
+    {browserBinary: opts.browser, extensionDir: opts.extensionDir, html, siteUrl: opts.siteUrl, keepLists: opts.keepLists},
     async (session) => {
       await session.setPaused(false);
       await session.navigate(opts.siteUrl);

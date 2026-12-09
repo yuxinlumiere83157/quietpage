@@ -23,13 +23,14 @@ node scripts/check-docs-counts.mjs             # README and CHANGELOG numbers ma
 `pnpm run test` covers:
 
 - **Domain compiler.** Rust unit tests and doc tests, CLI tests, and property tests with a fixed seed. The property tests check that coverage, grouping and the output are the same regardless of input order.
-- **Build and packaging scripts.** Budget checks, deterministic ZIP output, and verified restore of the pinned lists.
-- **Runtime logic.** The JSON cleaner, the response reader, site pause synchronisation, scoped exceptions, and the Trade Me and Amazon AU rule definitions.
+- **Element hiding compiler.** Unit tests for rule parsing, domain lists, page exceptions, selector validation and the id/class index. A fixed-seed property test (`crates/domain-compiler/src/tests/cosmetic_properties.rs`, 400 cases) generates random lists of generic and site rules, `~site` exclusions, `#@#` exceptions and `$generichide`/`$elemhide` exceptions, and compares what the compiled data hides on random hosts and pages with a direct evaluation of the source rules. It also checks that the output does not depend on line order.
+- **Build and packaging scripts.** Budget checks (including the permission allowlist and the element hiding data format), deterministic ZIP output, and verified restore of the pinned lists.
+- **Runtime logic.** The JSON cleaner, the response reader, site pause synchronisation (including the element hiding script), scoped exceptions, the element hiding lookup and message handling in the background worker (`tests/cosmetic.test.mjs`), and the Trade Me and Amazon AU rule definitions.
 - **Pure logic of the browser harnesses.** Statistics, argument parsing, fixture generators.
 
 CI runs these on Ubuntu, macOS and Windows, followed by the production build, the budget check, the documentation count check and the reproducibility check.
 
-`check-docs-counts.mjs` compares the rule and domain counts and the pinned list versions in `README.md` and `README.zh-CN.md`, and the newest rule count in `CHANGELOG.md`, with `dist/anti_ad.json` and `target/compile-report.json`. A change that refreshes the block lists therefore has to update both READMEs and add a changelog entry in the same pull request.
+`check-docs-counts.mjs` compares the rule and domain counts, the element hiding counts and the pinned list versions in `README.md` and `README.zh-CN.md`, and the newest rule count in `CHANGELOG.md`, with `dist/<ruleset>.json`, `dist/cosmetic/<ruleset>.json` and `target/compile-reports/<ruleset>.json`. A change that refreshes the block lists therefore has to update both READMEs and add a changelog entry in the same pull request.
 
 ## Browser smoke tests
 
@@ -40,6 +41,7 @@ node tests/pause/smoke.mjs --partial-failure
 pnpm run smoke:msn                          # MSN script registration with pause/resume
 pnpm run smoke:settings                     # options page and popup
 pnpm run smoke:upgrade                      # in-place upgrade from v0.1.0
+pnpm run smoke:cosmetic                     # element hiding on offline fixture pages
 ```
 
 - `smoke` checks that a request to a listed domain and a request matching an EasyList path rule are blocked, and that a control request on the same host is sent.
@@ -48,9 +50,13 @@ pnpm run smoke:upgrade                      # in-place upgrade from v0.1.0
 - `smoke:settings` drives the options page and the popup of the production build: a custom block rule and a custom `@@` exception over a list rule take effect on a local page, an unsupported line is reported with its line number, the popup shows one blocked request, the two matched custom rules and the toolbar badge count, and the copied diagnostics contain the expected lines. It then pauses the site from the popup, removes it from the options page, switches a list off and imports a settings file (a malformed file is rejected without changes). Reading matched rules needs `activeTab` from a toolbar click, which headless Chrome cannot produce, so this test loads a copy of the build with the `declarativeNetRequestFeedback` permission added; the popup code is unchanged.
 - `smoke:upgrade` builds the `v0.1.0` tag from `git archive`, installs it, pauses a site with the 0.1.0 popup, replaces the files in the same folder with the current `dist/` and loads the folder again, as an update does. The paused site must still be paused (migrated into the settings store), other hosts filtered, and the default lists enabled. A list switched off in the options page must stay off after a further reload, although Chrome resets rulesets to the manifest defaults. Requires the `v0.1.0` tag locally and the restored `domains.txt` and `easylist.txt`.
 
+- `smoke:cosmetic` builds a production extension from a host list fixture and `tests/fixtures/cosmetic/list.txt`, checks the compile report's skip counts and the `<all_urls>` permission, and loads `tests/fixtures/cosmetic/page.html` (with a cross-site frame) on several local hosts. Every element on the page and in the frame has a `data-name` and an expected state. Hidden: generic rules by class, id and attribute, a selector with a combinator, site rules (two of them in a rule with an invalid selector), an element inserted later and an element whose class changes later, and in the frame a generic rule and an element that the site's `#@#` exception does not cover, because the frame is another site. Visible: the same class outside the combinator's structure, look-alike class names, a `#@#` exception, a `~site` exclusion, a procedural rule and ordinary content. It then checks `$generichide` (only site rules apply) and `$elemhide` (nothing hidden), pauses the site from the popup (nothing hidden, in the frame either; the listed image loads), checks that another site is still filtered, resumes, and switches the list off and on in the options page (element hiding and network rule together).
+
 ## Site replays
 
 Each replay serves a sanitized fixture under the real site URL (intercepted locally), loads `dist`, and toggles pause through the extension popup.
+
+The replays check the site rules alone, so they first switch every block list off in the options page (`tests/list-switches.mjs`). EasyList's own element hiding rules for msn.com and trademe.co.nz are broader than the site rules: `[id^="nativead"]` and `.tm-display-s-listing__cards-flex:has(tm-sponsored-listings-tag)` also hide two of the counterexamples that the site rules must leave visible (an MSN card moved out of the feed, and a Trade Me card with the sponsored tag nested deeper than its direct child). With `--keep-lists` the replays run with the lists on: the site rules then hide the same promoted cards, and those two counterexamples are hidden as well. The Amazon AU replay passes either way. `lifecycle.mjs` takes the same option.
 
 ```sh
 node tests/msn-feed/replay.mjs --real-fixture --extension dist --site-url https://www.msn.com/en-nz
@@ -125,6 +131,31 @@ node tests/amazon-au/live-control.mjs --extension dist
 ```
 
 Each run uses a fresh signed-out profile and goes through enabled → paused → resumed. A category with no promoted items in a run is reported as `INSUFFICIENT_SAMPLES` rather than as a pass or a failure. `tests/msn-feed/live-lcp.mjs` compares LCP and article text with the extension paused and enabled.
+
+## Comparing two builds (any platform)
+
+```sh
+node tests/perf/compare.mjs --a <dist-a> --b <dist-b> --rounds 12 --warm-navs 5 [--out <samples.json>]
+```
+
+`compare.mjs` launches the browser once per build and round with a fresh profile, alternating the order (AB, BA, ...), and reports the medians of:
+
+- cold start: from starting the browser to the load event of the first page (a 300-item feed);
+- warm navigation: the load event of five further navigations to the same page, after a 3 s settle time so that a freshly installed build has registered its content scripts;
+- long page scroll: 240 scroll steps through a 2,000-item page that appends 200 items every 40 steps, as total time and the 95th percentile of frame intervals.
+
+The pages are served from loopback and carry class names that EasyList hides, so element hiding has work to do; the script also counts the hidden ad slots of each build.
+
+Result for 0.3.0 against 0.2.1 (2026-12-10, macOS on Apple silicon, Chrome 158, 12 launches each, medians):
+
+| Metric | 0.2.1 | 0.3.0 | Change |
+|---|---|---|---|
+| Cold start (ms) | 389.5 | 394.6 | +1.3% |
+| Warm navigation (ms) | 9.35 | 9.96 | +6.6% |
+| Long page scroll, total (ms) | 3,976 | 3,985 | +0.2% |
+| Long page scroll, p95 frame (ms) | 17.4 | 17.5 | +0.6% |
+
+0.3.0 hid all 128 ad slots of the long page, 0.2.1 none. A first version of the element hiding content script, with a `MutationObserver` active while the page was parsed, measured +36% on warm navigation; [Element hiding](architecture.md#element-hiding) describes what changed. Absolute times depend on the machine.
 
 ## Performance (Windows, optional)
 

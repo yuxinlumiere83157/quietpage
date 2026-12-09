@@ -1,8 +1,9 @@
 # Architecture
 
-Quietpage is a Manifest V3 extension with three parts:
+Quietpage is a Manifest V3 extension with four parts:
 
 - **Static network blocking.** One `declarativeNetRequest` ruleset per block list (`anti_ad.json`, `easylist.json`, `easyprivacy.json`, `easylist_china.json`), compiled at build time from pinned upstream lists.
+- **Element hiding.** The `##` rules of the Adblock Plus lists, compiled into one data file per list (`cosmetic/<ruleset>.json`) and injected as user stylesheets by the background worker, only the selectors that can match the page.
 - **Site rules.** Small per-site content scripts or stylesheets that hide promoted entries on a few sites. They are registered at runtime so that each site can be paused.
 - **Settings.** List switches, custom rules and paused sites, stored in `chrome.storage.local` and applied by the background worker, the popup and the options page.
 
@@ -10,7 +11,7 @@ Everything is produced by `build.mjs`; the extension has no runtime dependencies
 
 ```
 lists.lock.json ──► restore-domains.mjs ──► domains.txt, easylist.txt, easyprivacy.txt, easylistchina.txt
-each list file ──► domain-compiler (Rust) ──► dist/<ruleset>.json
+each list file ──► domain-compiler (Rust) ──► dist/<ruleset>.json, dist/cosmetic/<ruleset>.json
 rules/*.json ──► build.mjs ──► dist/<site>.js / <site>.css, manifest.json, pause-sync.js, lists.js
 runtime/*, popup/*, options/*, locales/*, background.js ─┘
 ```
@@ -20,13 +21,20 @@ runtime/*, popup/*, options/*, locales/*, background.js ─┘
 `node build.mjs --mode prod --lists lists.lock.json`:
 
 1. Validates every file in `rules/` (IDs, exact origins, JSON paths, CSS selectors) and generates one script per site with JSON or Shadow DOM rules, and one stylesheet per site with `hideSelectors`.
-2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) once per list in the lock file and writes `<ruleset>.json`, where the ruleset ID is the list ID with `-` replaced by `_`. Each list's `defaultEnabled` becomes the ruleset's `enabled` flag in the manifest. A compile report per list, with per-source counts and skip reasons, goes to `target/compile-reports/<ruleset>.json`.
-3. Writes `lists.js` with the name, licence, homepage, default state, rule count and allow-rule IDs of each list, for the popup and the options page.
-4. Writes `manifest.json` with `declarativeNetRequest`, `storage`, `activeTab`, `scripting` and one exact host permission per site (`https://<host>/*`), the popup, the options page and `default_locale`; `minimum_chrome_version` is 111.
+2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) once per list in the lock file and writes `<ruleset>.json`, where the ruleset ID is the list ID with `-` replaced by `_`. Each list's `defaultEnabled` becomes the ruleset's `enabled` flag in the manifest. In production builds it also writes the list's element hiding rules to `cosmetic/<ruleset>.json` (`--cosmetic`); a list without element hiding rules gets no file. A compile report per list, with per-source counts and skip reasons for both parts, goes to `target/compile-reports/<ruleset>.json` (`--report-dir` changes the directory).
+3. Writes `lists.js` with the name, licence, homepage, default state, rule count, allow-rule IDs and element hiding data path of each list, for the background worker, the popup and the options page.
+4. Writes `manifest.json` with `declarativeNetRequest`, `storage`, `activeTab`, `scripting`, the popup, the options page and `default_locale`; `minimum_chrome_version` is 111. The host permission is `<all_urls>` when a list has element hiding rules, which run on every site; a build without them gets one exact host permission per site rule (`https://<host>/*`).
 
 `--domains <file>…` instead compiles the given files together into a single `anti_ad` ruleset; tests use it for small fixtures.
 
-`scripts/check-budget.mjs` then rejects builds with `<all_urls>`, static `content_scripts`, host permissions that do not match a site rule exactly, permissions beyond the list above, translations whose message keys differ between locales, or files over their size budget (popup 12 KiB, options page 16 KiB, background modules 32 KiB together, each site file 16 KiB).
+`scripts/check-budget.mjs` then checks the build against explicit allowlists. It rejects:
+
+- API permissions other than `declarativeNetRequest`, `activeTab`, `storage` and `scripting`, and any optional permission;
+- host permissions other than exactly `["<all_urls>"]` when element hiding data is present, or other than the exact site rule origins when it is not;
+- static `content_scripts` and `web_accessible_resources`;
+- element hiding data that does not parse as the compiler's format, that belongs to no declared ruleset, or whose selectors could end a CSS rule early (braces, semicolons or comments outside strings);
+- translations whose message keys differ between locales;
+- files over their size budget: popup 12 KiB, options page 16 KiB, background modules 32 KiB together, each site file 16 KiB, the element hiding content script 8 KiB, element hiding data 3 MiB together.
 
 The `demo` mode adds a local demo site and registers site files statically; it is used by `pnpm run smoke`.
 
@@ -52,15 +60,40 @@ A Rust library with a thin CLI. Input lists are either plain host lists (anti-AD
 
 Serialization uses `serde` with fields declared in key order, so the JSON is byte-stable. The library has unit tests, doc tests, CLI tests and fixed-seed property tests.
 
+### Element hiding rules
+
+A second pass over the same list (`compile_cosmetic`, `src/cosmetic.rs`) reads the element hiding part. It does not change the network rules, which still count these lines as `cosmetic` skips.
+
+- **Compiled.**
+  - `##selector` (generic) and `a.example,b.example##selector` (for those sites and their subdomains).
+  - `~site` in the domain list. As in Adblock Plus, the most specific matching entry decides, so `a.example,~m.a.example,x.m.a.example##…` applies on `x.m.a.example` again.
+  - `#@#selector` (everywhere) and `site#@#selector` element hiding exceptions.
+  - `@@||host^$generichide` and `$elemhide` (also `@@$generichide,domain=a|b`): no generic rules, or no element hiding at all, on pages of those hosts.
+- **Skipped and counted.** Extended syntax that a stylesheet cannot express (`#?#`, `:has-text()`, `:-abp-contains()`, `:xpath()`, `:upward()`, …) is `procedural`; rules that run script or inject styles (`#$#`, `#%#`, `##+js(…)`, `##selector {property: value}`) are `scriptlet`; selectors that fail validation are `invalidSelector`. Domain lists with wildcards (`example.*`), regular expressions or non-ASCII names are `invalidDomain`, and page exceptions with paths or other options are skipped like the corresponding network exceptions. The compile report lists every count.
+- **Selector validation.** Every selector is parsed at build time with the `selectors` and `cssparser` crates (MPL-2.0, from the Servo project; the parser Firefox uses). They implement the selector grammar of current browsers, including `:is()`, `:where()`, `:not()` with selector lists and `:has()`, and allow a narrow configuration: no pseudo-elements, no namespaces, a fixed list of state pseudo-classes, and the procedural pseudo-classes rejected by name. A rule with several selectors is split at top-level commas first and each selector is validated alone, so an invalid one drops only itself. The output uses the canonical serialization from the parser.
+- **Index.** Each generic selector is keyed by the id or class that its rightmost compound requires (`div.wrap > a.sponsor` → class `sponsor`); the few selectors without one are kept apart and apply to every page. About 97% of EasyList's generic selectors have a key.
+- **Exceptions within the list.** A global `#@#` removes the selector from the list. Site exceptions are kept only for selectors the list hides somewhere. An exclusion is dropped where another rule of the same list still hides the selector on that site.
+
+Output (`cosmetic/<ruleset>.json`, all keys and arrays sorted):
+
+```json
+{ "generic": { "ids": { "ad_top": ["#ad_top"] }, "classes": { "banner": [".banner", "div > .banner"] }, "other": ["[data-ad]"] },
+  "sites": { "news.example": { "hide": [".promo"], "allow": [".banner"], "exclude": [], "genericExclude": [] } },
+  "genericHide": ["shop.example"], "elemHide": [] }
+```
+
+`hide` applies to the site and its subdomains; `allow` (`#@#`) always wins for the site and its subdomains; `exclude` (from `~site` in a site rule) cancels rules for parent sites but not rules for the site itself or narrower ones; `genericExclude` (from `~site` in a generic rule) removes generic selectors. `CosmeticRules::hidden_on` states the lookup, and the property tests check it against a direct evaluation of the source rules on random rule sets and pages.
+
 ## Several lists
 
 Each list is compiled on its own, with no deduplication or exception sharing across lists:
 
 - A list can be switched off without changing what the others block. Removing hosts from one list because another list also blocks them would leave them unblocked once that other list is off.
 - `@@` exceptions apply within their own list, as they do in the compiler for a single list. An exception in EasyList therefore does not unblock a host that anti-AD lists. This keeps each list's behaviour the same as when it is used alone.
+- Element hiding exceptions (`#@#`, `$generichide`, `$elemhide`) also apply only to the element hiding rules of their own list.
 - The entries in `scoped-exceptions.json` are passed to every list. An allow rule is only emitted in a list that blocks its request domain, so a list that does not block the host gets no allow rule.
 
-The cost is duplicated hosts: in the current build 111,324 distinct request domains appear in 168,024 rule entries. The static rule count (8,851 rules, at most 500 hosts per rule) stays well below Chrome's guaranteed limit of 30,000 enabled static rules per extension.
+The cost is duplicated hosts: in the current build 112,337 distinct request domains appear in 170,248 rule entries. The static rule count (8,855 rules, at most 500 hosts per rule) stays well below Chrome's guaranteed limit of 30,000 enabled static rules per extension.
 
 ## Settings
 
@@ -71,7 +104,7 @@ The cost is duplicated hosts: in the current build 111,324 distinct request doma
   "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^" }
 ```
 
-- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999 and custom rules start at 10000. It then synchronises the site scripts.
+- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999 and custom rules start at 10000. It then synchronises the content scripts: the site scripts, and the element hiding script while at least one list with element hiding rules is on.
 - **Changes.** The popup and the options page call `updateSettings()`, which applies the new settings first and stores them only if that worked. If applying fails, the previous settings are applied again and the error is shown. All of this runs under the `site-pause` Web Lock, which the background worker also uses.
 - **Background worker.** On install, update, browser start and worker start it loads and applies the stored settings. This matters on updates: Chrome resets enabled rulesets to the manifest defaults when an extension is updated or reloaded.
 - **Migration.** Version 0.1.0 stored nothing but the pause rules themselves. When no settings object exists yet, the paused origins are read from the existing dynamic pause rules, and lists get their defaults.
@@ -97,12 +130,33 @@ A site rule (`rules/<id>.json`) can use any combination of:
 
 In production builds the site files are registered with `chrome.scripting.registerContentScripts` as `<id>:js` and `<id>:css`, not declared in the manifest.
 
+## Element hiding
+
+EasyList has about 13,600 generic selectors and EasyList China about 800. Injecting all of them into every page and frame would make the browser match every one of them against every element, on every page, including pages where none can match. Instead the selectors are injected on demand:
+
+1. **Content script** (`runtime/cosmetic-content.js`, registered as `cosmetic` for `http://*/*` and `https://*/*`, all frames, `document_start`, isolated world, paused origins in `excludeMatches`). It collects the ids and class names in the frame, lower-cased, and sends the ones it has not sent before, at most one message every 100 ms. The first message goes out at document start. While the document is loading, each tick reads the elements parsed since the previous tick from the live `getElementsByTagName('*')` collection; the parser adds elements in document order, so a cursor into the collection is enough. At the first tick after `DOMContentLoaded`, a `MutationObserver` (added nodes, and `id` and `class` attribute changes) takes over and one full scan picks up elements that scripts inserted elsewhere and classes they changed while the page loaded. Observer records are processed at the next tick, not in the observer callback.
+2. **Background worker** (`runtime/cosmetic.js`). For each message it checks that the tab's top-level origin is not paused, takes the lists that are switched on and have element hiding data, and loads each list's data once per worker lifetime. For the frame's host and its parents it works out the site selectors (first message only), whether generic rules apply (`$generichide`, `$elemhide`) and which selectors are excepted, then adds the generic selectors keyed by the reported ids and classes, plus the unkeyed ones on the first message.
+3. **Injection.** The selectors go to `chrome.scripting.insertCSS` for that document, with `origin: "USER"`, as one rule per selector (`selector{display:none!important}`). A user-origin `!important` declaration wins over the page's own `!important` styles, and a selector that the browser rejects only drops its own rule.
+4. **Stop.** When no generic rule can apply in a frame (paused site, `$generichide`, `$elemhide`, or every list off), the worker answers `active: false` and the content script disconnects its observer.
+
+Trade-offs:
+
+- Every frame costs one message round trip to the worker per batch of new names, and the worker has to be running. Loading the data (about 1.3 MB of JSON for all lists) happens once per worker start. In exchange, a page only gets the selectors whose id or class it contains: on the long test page of `tests/perf/compare.mjs`, about 560 of the 14,433 generic selectors, most of them the unkeyed ones.
+- A selector is keyed by one id or class of its rightmost compound. A selector whose key name never occurs on the page cannot match there, so nothing is lost by not injecting it. Selectors with no such name (attribute or tag selectors, about 3% of the list) are injected on every page.
+- No `MutationObserver` while the page is parsed. An observer on the document gets one record for every node the parser inserts; in the warm navigation benchmark of `tests/perf/compare.mjs` (a 300-item page) that alone added about 3.5 ms, or 35%, to the load event, while the round trip and the stylesheet insertion did not measurably add anything. The cursor costs one pass over the new elements per tick. What a script changes during loading outside the end of the document is picked up by the catch-up scan instead of at the next tick. The catch-up scan and the observer start run in the tick, not in the `DOMContentLoaded` handler, so they do not delay the page's own handlers or its load event; done in the handler, they added another 1.3 ms (14%) to the same benchmark.
+- Hiding is only as early as the round trip: elements present at the first batch are hidden after one message, typically within a frame or two of the content script's first run. Site rules and unkeyed generic rules go with the first message.
+- Styles that were injected stay until the page is reloaded: pausing a site or switching a list off takes effect on the next load, as for the network rules.
+- Not covered: frames without a URL of their own (`about:blank`, `srcdoc`), elements inside shadow roots, `#?#` and other procedural rules, scriptlets, and site rules for wildcard domains (`example.*`).
+
+The network rules and the element hiding rules of a list are switched together: the same `lists` entry in the settings enables the ruleset and selects the list's data in the worker. The site rules for MSN, Trade Me and Amazon Australia are separate registrations (`<id>:js`, `<id>:css`) and are not affected.
+
 ## Pausing a site
 
 Clicking the toolbar icon opens the popup. It pauses or resumes the exact origin of the current tab (scheme, host and port) by adding it to or removing it from `pausedOrigins`. Applying the settings then:
 
 1. writes one dynamic DNR rule per paused origin, with priority 100, `allowAllRequests` and `resourceTypes: ["main_frame"]`, so the page and its frames bypass the static and custom rules;
-2. runs `syncSiteScripts()` (`runtime/pause-sync.js`), which derives `excludeMatches` for every registered site script from the pause rules. It registers or updates the scripts so that a paused origin (for example `https://www.msn.com:443/*`) gets no site script. Other ports of the same host are unaffected.
+2. runs `syncSiteScripts()` (`runtime/pause-sync.js`), which derives `excludeMatches` for every registered site script and the element hiding script from the pause rules. It registers or updates the scripts so that a paused origin (for example `https://www.msn.com:443/*`) gets no site script and no element hiding script. Other ports of the same host are unaffected.
+3. For frames of other origins inside a paused page, which `excludeMatches` does not cover, the background worker checks the tab's top-level origin and injects nothing.
 
 Because the background worker applies the settings on install, update and browser start, the pause rules and site scripts are correct after an update or restart even if the popup is never opened. If the script update fails, the previous settings are applied again.
 

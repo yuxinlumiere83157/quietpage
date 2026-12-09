@@ -79,8 +79,6 @@ pub(crate) enum AbpLine<'a> {
     Skip(SkipReason),
 }
 
-const COSMETIC_MARKERS: [&str; 4] = ["##", "#@#", "#?#", "#$#"];
-
 /// Options that are not resource types. Rules using them are not compiled.
 const NON_TYPE_OPTIONS: [&str; 33] = [
     "~third-party",
@@ -326,7 +324,7 @@ pub(crate) fn classify_line(line: &str) -> AbpLine<'_> {
     if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
         return AbpLine::Comment;
     }
-    if COSMETIC_MARKERS.iter().any(|marker| line.contains(marker)) {
+    if crate::cosmetic::is_cosmetic_line(line) {
         return AbpLine::Skip(SkipReason::Cosmetic);
     }
     if let Some(rest) = line.strip_prefix("@@") {

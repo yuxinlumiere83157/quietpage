@@ -1,8 +1,9 @@
 name: Refresh block lists
 
-# Once a week (or when run manually) checks whether anti-AD or EasyList changed upstream.
-# If they did, it moves the pins in lists.lock.json, bumps the patch version, updates the
-# READMEs and the changelog, runs every check and opens (or updates) a pull request.
+# Once a week (or when run manually) checks whether any pinned list (anti-AD, EasyList,
+# EasyPrivacy, EasyList China) changed upstream. If one did, it moves the pins in
+# lists.lock.json, bumps the patch version, updates the READMEs and the changelog, runs every
+# check and opens (or updates) a pull request.
 # Pull requests opened with the workflow token do not start CI, so the checks run here,
 # before the pull request is opened. Merging the pull request publishes the release.
 # See docs/releasing.md.

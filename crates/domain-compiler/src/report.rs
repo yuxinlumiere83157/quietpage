@@ -4,6 +4,7 @@
 //! no maps, timestamps or absolute paths, so the same inputs always produce the
 //! same report bytes.
 
+use crate::cosmetic::CosmeticReport;
 use crate::{
     dnr::{DnrRule, RuleAction},
     domain::Domain,
@@ -122,6 +123,9 @@ pub struct CompileReport {
     pub sources: Vec<SourceReport>,
     /// Totals over the emitted rules.
     pub output: OutputReport,
+    /// Element hiding counters, when the element hiding rules were compiled too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cosmetic: Option<CosmeticReport>,
 }
 
 pub(crate) fn count(n: usize) -> u64 {
@@ -219,8 +223,17 @@ impl CompileReport {
                 )
             })
             .collect();
+        let cosmetic = self.cosmetic.as_ref().map_or_else(String::new, |report| {
+            let o = &report.output;
+            let skipped: u64 = report.sources.iter().map(|s| s.skipped_total).sum();
+            format!(
+                "; element hiding: {} generic ({} keyed), {} site selectors on {} sites, {} exceptions, {} generichide, {} elemhide, {} skipped",
+                o.generic_selectors, o.generic_keyed, o.site_selectors, o.sites, o.site_exceptions,
+                o.generic_hide_sites, o.elem_hide_sites, skipped
+            )
+        });
         format!(
-            "{} rules ({} block, {} allow; {} typed rules for {} hosts; {} path rules), {} request domains; {}",
+            "{} rules ({} block, {} allow; {} typed rules for {} hosts; {} path rules), {} request domains; {}{}",
             output.rules,
             output.block_rules,
             output.allow_rules,
@@ -228,7 +241,8 @@ impl CompileReport {
             output.typed.kept,
             output.path.rules,
             output.request_domains,
-            sources.join("; ")
+            sources.join("; "),
+            cosmetic
         )
     }
 }
@@ -313,13 +327,13 @@ mod tests {
             r#""pathExceptionDeducted":0,"distinctHosts":3,"parentCovered":1,"kept":2,"skippedTotal":0,"#,
             r#""skipped":{"cosmetic":0,"exception":0,"pathException":0,"pathRule":0,"nonAsciiUrlFilter":0,"#,
             r#""domainScoped":0,"unsupportedOption":0,"negatedType":0,"unknownType":0,"#,
-            r#""exceptionConflict":0,"regex":0,"genericPattern":0,"invalidDomain":0,"malformed":0}},"#,
+            r#""exceptionConflict":0,"regex":0,"genericPattern":0,"invalidDomain":0,"malformed":0,"procedural":0,"scriptlet":0,"invalidSelector":0}},"#,
             r#"{"name":"easylist.txt","format":"adblockPlus","totalLines":10,"acceptedLines":4,"#,
             r#""exceptionDeducted":1,"typedLines":0,"typedExceptionDeducted":0,"pathLines":1,"#,
             r#""pathExceptionDeducted":0,"distinctHosts":3,"parentCovered":1,"kept":2,"skippedTotal":1,"#,
             r#""skipped":{"cosmetic":1,"exception":0,"pathException":0,"pathRule":0,"nonAsciiUrlFilter":0,"#,
             r#""domainScoped":0,"unsupportedOption":0,"negatedType":0,"unknownType":0,"#,
-            r#""exceptionConflict":0,"regex":0,"genericPattern":0,"invalidDomain":0,"malformed":0}}],"#,
+            r#""exceptionConflict":0,"regex":0,"genericPattern":0,"invalidDomain":0,"malformed":0,"procedural":0,"scriptlet":0,"invalidSelector":0}}],"#,
             r#""output":{"rules":3,"blockRules":3,"allowRules":0,"requestDomains":3,"excludedRequestDomains":1,"#,
             r#""typed":{"candidates":0,"coveredByDomainRules":0,"typesNarrowed":0,"parentCovered":0,"kept":0,"rules":0},"#,
             r#""path":{"candidates":1,"coveredByDomainRules":0,"rules":1}}}"#,

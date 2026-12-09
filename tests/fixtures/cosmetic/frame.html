@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<div data-name="frame-class" class="qp-ad-banner">generic rule in a cross-site frame</div>
+<div data-name="frame-exception" class="qp-allowed-ad">exception for cosmetic.test, not for this frame</div>
+<div data-name="frame-content">frame content</div>
+<script>
+  // The parent asks for the states once its own checks have settled.
+  addEventListener('message', event => {
+    if (event.data !== 'report') return;
+    parent.postMessage(Object.fromEntries([...document.querySelectorAll('[data-name]')]
+      .map(element => [element.dataset.name, getComputedStyle(element).display === 'none' ? 'hidden' : 'visible'])), '*');
+  });
+</script>
