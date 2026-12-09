@@ -2,6 +2,8 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
 ## [0.1.0] - 2026-12-09
 
 First public version.
@@ -25,3 +27,6 @@ First public version.
 - Reproducible-packaging check (`scripts/check-reproducible.mjs`).
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
+
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yuxinlumiere83157/quietpage/releases/tag/v0.1.0
