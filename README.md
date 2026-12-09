@@ -57,6 +57,7 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 
 - [Architecture](docs/architecture.md): build pipeline, domain compiler, site rules and pause synchronisation.
 - [Testing](docs/testing.md)
+- [Releasing](docs/releasing.md): block list refreshes and the release workflow.
 - [Site notes](docs/sites/README.md)
 - [Changelog](CHANGELOG.md)
 

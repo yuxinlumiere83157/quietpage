@@ -1,0 +1,84 @@
+name: Release
+
+# Pushing a tag vX.Y.Z publishes a GitHub release with the packaged extension.
+# Running the workflow manually does everything except publishing (a dry run).
+# See docs/releasing.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: package and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check tag, package.json version and changelog
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            node scripts/release-notes.mjs --notes-file release-notes.md --tag "$GITHUB_REF_NAME"
+          else
+            node scripts/release-notes.mjs --notes-file release-notes.md
+          fi
+
+      - name: Restore pinned domain lists (SHA-256 verified)
+        run: node scripts/restore-domains.mjs
+
+      - name: Install (zero runtime dependencies, lockfile only)
+        run: pnpm install --frozen-lockfile
+
+      - name: Full unit tests (Rust + Node)
+        run: pnpm run test
+
+      - name: Production build and documentation counts
+        run: pnpm run build && node scripts/check-docs-counts.mjs
+
+      - name: Package
+        run: node scripts/package-candidate.mjs --out-dir release --name "quietpage-${{ steps.version.outputs.version }}"
+
+      - name: Checksums
+        run: |
+          {
+            echo "### quietpage-${{ steps.version.outputs.version }}"
+            echo
+            echo '```'
+            cat release/*.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
+            --title "Quietpage $VERSION" --notes-file release-notes.md \
+            "release/quietpage-$VERSION.zip" \
+            "release/quietpage-$VERSION.sha256" \
+            "release/quietpage-$VERSION.metadata.json"

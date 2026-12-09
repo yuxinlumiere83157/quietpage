@@ -57,6 +57,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 
 - [架构](docs/architecture.md)：构建流程、域名编译器、网站规则和暂停同步。
 - [测试](docs/testing.md)
+- [发布](docs/releasing.md)（英文）：刷新拦截名单和发布工作流。
 - [网站说明](docs/sites/README.md)
 - [更新日志](CHANGELOG.md)
 
