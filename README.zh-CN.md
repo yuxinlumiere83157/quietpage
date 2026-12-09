@@ -4,9 +4,9 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.2.1）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.2.1）。
 
-拦截规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
+拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
 ## 功能
 
@@ -20,6 +20,15 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
   | EasyList China | 开启 | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
   整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。放行规则是范围很窄的例外，用于已确认的误拦，列在 `crates/domain-compiler/scoped-exceptions.json` 中；目前没有。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
+- **元素隐藏**：EasyList、EasyPrivacy 和 EasyList China 中的 `##` 规则用于在所有网站上隐藏广告残留的元素和空位。选择器在构建时校验；每个页面只注入可能命中的选择器：内容脚本上报页面里出现的 id 和 class，后台 worker 把对应的规则作为用户样式表注入。按站点的例外（`#@#`、`~site`、`$generichide`、`$elemhide`）都会生效。名单开关同时控制该名单的网络规则和元素隐藏规则；暂停的网站不做元素隐藏。
+
+  | 列表 | 通用选择器 | 按站点选择器 | 有专属规则的网站 |
+  |---|---|---|---|
+  | EasyList | 13,632 | 16,660 | 8,236 |
+  | EasyPrivacy | 2 | 0 | 0 |
+  | EasyList China | 799 | 6,356 | 2,205 |
+
+  样式表无法表达的扩展规则（`#?#`、`:has-text()`、`:-abp-contains()` 等）和脚本类规则（`#$#`、`+js()`）不支持，构建报告中会统计数量。
 - **自定义规则**：在设置页中输入 Adblock Plus 网络规则：`||host^` 和 `||host/path`，支持 `$third-party` 和资源类型选项，以及 `@@` 例外。不支持的行会列出行号和原因。例外优先于所有名单规则。
 - **MSN**（`www.msn.com`）：清洗页面读取的 JSON，去掉快捷栏中的赞助图标；在页面的 Shadow DOM 中隐藏新闻流里的赞助卡片。
 - **Trade Me**（`www.trademe.co.nz`）：在 Marketplace 搜索的图库视图中隐藏标有 "Sponsored" 的商品。
@@ -30,6 +39,18 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 - **界面语言**：英文和简体中文，跟随浏览器语言。
 
 网站规则必须同时命中两个独立信号才会隐藏内容，因此只是文字里提到 "Sponsored" 的普通条目不受影响。每条规则的来由见 [docs/sites](docs/sites/README.md)（英文）。
+
+## 权限和隐私
+
+| 权限 | 用途 |
+|---|---|
+| `declarativeNetRequest` | 用编译好的规则集、自定义规则和暂停规则拦截请求。这些规则由 Chrome 自己执行，扩展看不到请求内容。 |
+| `storage` | 在浏览器本地的扩展存储中保存设置（列表开关、自定义规则、已暂停的网站）。 |
+| `activeTab` | 打开工具栏弹窗时读取当前标签页的网址和命中的规则。 |
+| `scripting` | 注册元素隐藏和三个网站规则的内容脚本，并注入元素隐藏样式。 |
+| 所有网站的主机权限（`<all_urls>`） | 元素隐藏在所有网站上运行，内容脚本和注入的样式需要访问每个页面。 |
+
+Chrome 会把这项主机权限显示为"读取和更改您在所有网站上的所有数据"。内容脚本只读取元素的 id 和 class 名称，并且只发送给扩展自己的后台 worker。Quietpage 不收集、不保存也不上传任何浏览数据，没有统计分析，也不会自行发起网络请求，所有处理都在浏览器内完成。如果 manifest 申请了上面以外的任何权限，构建会失败。
 
 ## 安装
 
@@ -63,13 +84,14 @@ pnpm run smoke         # 基于本地夹具的浏览器冒烟测试
 pnpm run smoke:pause   # 按网站暂停、端口隔离、重启和恢复
 pnpm run smoke:settings  # 设置页和弹窗：列表开关、自定义规则、已暂停网站、导入、命中规则
 pnpm run smoke:upgrade   # 从 v0.1.0 原地升级后保留已暂停网站和列表开关
+pnpm run smoke:cosmetic  # 元素隐藏：按站点和通用规则、例外、暂停、列表开关
 ```
 
 CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产构建和可复现性检查。浏览器测试默认使用 Microsoft Edge，可以通过 `TEST_BROWSER` 指定其他 Chromium 内核浏览器。站点回放、长时间会话测试、HTTPS 暂停矩阵和性能脚本见 [docs/testing.md](docs/testing.md)（英文）。
 
 ## 文档
 
-- [架构](docs/architecture.md)：构建流程、域名编译器、名单规则集、设置、网站规则和暂停同步。
+- [架构](docs/architecture.md)：构建流程、域名编译器、名单规则集、元素隐藏、设置、网站规则和暂停同步。
 - [测试](docs/testing.md)
 - [发布](docs/releasing.md)（英文）：刷新拦截名单和发布工作流。
 - [网站说明](docs/sites/README.md)
@@ -77,7 +99,9 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 
 ## 已知限制
 
-- 覆盖范围只有拦截名单、自定义网络规则和上面三个网站。其他网站不做元素隐藏，也不处理视频广告。
+- 覆盖范围只有拦截名单、自定义网络规则和上面三个网站。不处理视频广告。
+- 元素隐藏只使用普通 CSS 选择器，扩展规则和脚本类规则会跳过，通配域名（如 `example.*`）的按站点规则也会跳过。没有独立网址的框架（`about:blank`、`srcdoc`）和 Shadow DOM 内的元素不在覆盖范围内。
+- 元素隐藏样式要经过一次与后台 worker 的往返才会注入，页面加载时广告元素可能短暂可见。已经注入的样式会保留到页面重新加载，暂停网站或关闭列表后也是如此。
 - 自定义规则只支持上面所述的网络规则子集；元素隐藏、正则表达式、`domain=` 及其他选项会被标为不支持。
 - 各名单分别编译，同一主机出现在多个名单中时会在每个名单里各存一份，一个名单中的 `@@` 例外不影响其他名单。
 - 只有从工具栏按钮打开弹窗时，它才能访问当前标签页，从而显示命中的规则。
@@ -93,7 +117,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 拦截名单不包含在仓库中，而是在构建时下载，并保留各自的许可证：
 
 - **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`，SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`。
-- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`，每个名单分片（EasyList 8 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
+- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`，每个名单分片（EasyList 13 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 - **EasyList China**（[easylist/easylistchina](https://github.com/easylist/easylistchina)）：许可证与 EasyList 相同，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`，SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`。
 
 用这些名单构建出的规则文件属于其衍生作品；如果分发构建产物，请遵守上游许可证的条款。

@@ -4,9 +4,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.2.1).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.2.1).
 
-The block rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
+The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
 
 ## Features
 
@@ -20,6 +20,15 @@ The block rules are compiled at build time by a Rust tool from pinned snapshots 
   | EasyList China | on | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
   Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. Allow rules are narrowly scoped exceptions for documented false positives, listed in `crates/domain-compiler/scoped-exceptions.json`; there are none at present. EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
+- **Element hiding.** The `##` rules of EasyList, EasyPrivacy and EasyList China hide leftover ad elements and empty ad slots on all sites. The selectors are validated at build time, and each page only gets the selectors that can match it: the content script reports the ids and class names on the page, and the background worker injects the matching rules as a user stylesheet. Site exceptions (`#@#`, `~site`, `$generichide`, `$elemhide`) are applied. A list's switch turns its network rules and its element hiding rules on or off together, and a paused site gets no element hiding.
+
+  | List | Generic selectors | Site-specific selectors | Sites with own rules |
+  |---|---|---|---|
+  | EasyList | 13,632 | 16,660 | 8,236 |
+  | EasyPrivacy | 2 | 0 | 0 |
+  | EasyList China | 799 | 6,356 | 2,205 |
+
+  Extended rules that a stylesheet cannot express (`#?#`, `:has-text()`, `:-abp-contains()` and similar) and scriptlets (`#$#`, `+js()`) are not supported; the build report counts them.
 - **Custom rules.** Adblock Plus network rules entered in the settings page: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions. Unsupported lines are listed with their line number and the reason. Exceptions take precedence over all list rules.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
@@ -30,6 +39,18 @@ The block rules are compiled at build time by a Rust tool from pinned snapshots 
 - **Amazon Australia** (`www.amazon.com.au`): hides sponsored product cards, sponsored carousels and Sponsored Brands video modules in desktop search results.
 
 Site rules require two independent signals before hiding anything, so ordinary entries that merely mention "Sponsored" are left alone. How each rule was derived is described in [docs/sites](docs/sites/README.md).
+
+## Permissions and privacy
+
+| Permission | Used for |
+|---|---|
+| `declarativeNetRequest` | Blocking requests with the compiled rulesets, custom rules and pause rules. Chrome applies these rules itself; the extension does not see the requests. |
+| `storage` | Keeping the settings (list switches, custom rules, paused sites) in the browser's local extension storage. |
+| `activeTab` | Reading the current tab's address and matched rules when the toolbar popup is opened. |
+| `scripting` | Registering the content scripts for element hiding and the three site rules, and inserting the element hiding styles. |
+| Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. |
+
+Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above.
 
 ## Install
 
@@ -63,13 +84,14 @@ pnpm run smoke         # browser smoke test against local fixtures
 pnpm run smoke:pause   # per-site pause, port isolation, restart and resume
 pnpm run smoke:settings  # settings page and popup: lists, custom rules, paused sites, import, matched rules
 pnpm run smoke:upgrade   # in-place upgrade from v0.1.0 keeps paused sites and list switches
+pnpm run smoke:cosmetic  # element hiding: site and generic rules, exceptions, pause, list switches
 ```
 
 CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): build pipeline, domain compiler, block list rulesets, settings, site rules and pause synchronisation.
+- [Architecture](docs/architecture.md): build pipeline, domain compiler, block list rulesets, element hiding, settings, site rules and pause synchronisation.
 - [Testing](docs/testing.md)
 - [Releasing](docs/releasing.md): block list refreshes and the release workflow.
 - [Site notes](docs/sites/README.md)
@@ -77,7 +99,9 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 
 ## Known limitations
 
-- Coverage is limited to the block lists, custom network rules and the three sites above. There is no element hiding on other sites and no handling of video ads.
+- Coverage is limited to the block lists, custom network rules and the three sites above. There is no handling of video ads.
+- Element hiding uses plain CSS selectors only. Extended and scriptlet rules are skipped, as are site rules for wildcard domains such as `example.*`. It does not reach frames without their own URL (`about:blank`, `srcdoc`) or elements inside shadow roots.
+- Element hiding styles are inserted after a short round trip to the background worker, so an ad element can be visible for a moment while the page loads. Styles already inserted stay until the page is reloaded, also after pausing the site or switching a list off.
 - Custom rules support the network rule subset described above; element hiding, regular expressions, `domain=` and other options are reported as unsupported.
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.
 - The popup shows matched rules only when it is opened from the toolbar button, which grants it access to the current tab.
@@ -93,7 +117,7 @@ The code in this repository is released under the [MIT License](LICENSE).
 The block lists are not included in the repository; they are downloaded at build time and keep their own licences:
 
 - **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`, SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`.
-- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`; the SHA-256 of each list part (8 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
+- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`; the SHA-256 of each list part (13 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
 - **EasyList China** ([easylist/easylistchina](https://github.com/easylist/easylistchina)): same licence as EasyList, see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`, SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`.
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.
