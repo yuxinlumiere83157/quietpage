@@ -485,6 +485,8 @@ async function main() {
       domains: { type: 'string', multiple: true, default: [] },
       lists: { type: 'string' },
       exceptions: { type: 'string' },
+      // Where the per-list compile reports go (default target/compile-reports).
+      'report-dir': { type: 'string' },
     },
   });
   if (values.lists !== undefined && values.domains.length > 0) {
@@ -626,7 +628,7 @@ async function main() {
         ruleset,
         enabled: list.defaultEnabled,
         inputs: [resolve(dirname(lockPath), list.output)],
-        report: resolve(root, 'target', 'compile-reports', ruleset + '.json'),
+        report: resolve(values['report-dir'] ?? resolve(root, 'target', 'compile-reports'), ruleset + '.json'),
         // Element hiding needs the background worker, which only production builds have.
         ...(isProd ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json` } : {}),
       });

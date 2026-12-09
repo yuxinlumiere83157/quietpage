@@ -1,0 +1,27 @@
+[Adblock Plus 2.0]
+! Title: Element hiding fixture for tests/cosmetic/smoke.mjs
+! Network rule, to check that the list switch turns both parts off.
+||qp-network-ad.test^
+! Generic rules: by class, by id, without id or class, with a combinator.
+##.qp-ad-banner
+###qp-ad-top
+##[data-qp-ad]
+##div.qp-feed > .qp-sponsored
+! Added to the page later, by insertion and by a class change.
+##.qp-late-ad
+##.qp-changed-ad
+! Exception and exclusion for the fixture site.
+##.qp-allowed-ad
+cosmetic.test#@#.qp-allowed-ad
+~cosmetic.test##.qp-not-here
+! Site rules; the invalid selector must not take its neighbours with it.
+cosmetic.test##.qp-site-promo
+cosmetic.test##.qp-site-first, div::before, .qp-site-second
+generic.test##.qp-site-only
+! Not compiled: procedural and scriptlet rules.
+##.qp-procedural:has-text(Ad)
+cosmetic.test#?#.qp-procedural:-abp-contains(Ad)
+cosmetic.test##+js(noop)
+! Page-level exceptions.
+@@||generic.test^$generichide
+@@||elem.test^$elemhide

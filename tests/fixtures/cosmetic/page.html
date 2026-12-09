@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Element hiding fixture</title>
+<!-- Every element with data-name is checked by tests/cosmetic/smoke.mjs. -->
+<div data-name="class" class="qp-ad-banner">generic rule, class</div>
+<div data-name="id" id="qp-ad-top">generic rule, id</div>
+<div data-name="attribute" data-qp-ad="1">generic rule without id or class</div>
+<div class="qp-feed"><p data-name="complex" class="qp-sponsored">generic rule with a combinator</p></div>
+<p data-name="complex-outside" class="qp-sponsored">same class outside the feed</p>
+<div data-name="lookalike" class="qp-ad-banner-wide qp-adventure">similar class names</div>
+<div data-name="exception" class="qp-allowed-ad">generic rule with an exception for cosmetic.test</div>
+<div data-name="exclusion" class="qp-not-here">generic rule excluding cosmetic.test</div>
+<div data-name="site" class="qp-site-promo">site rule</div>
+<div data-name="site-first" class="qp-site-first">site rule next to an invalid selector</div>
+<div data-name="site-second" class="qp-site-second">site rule next to an invalid selector</div>
+<div data-name="site-only" class="qp-site-only">site rule for generic.test</div>
+<div data-name="procedural" class="qp-procedural">Ad (procedural rule, not compiled)</div>
+<div data-name="content">ordinary content</div>
+<div data-name="class-change" class="qp-plain">class changed later</div>
+<img data-name="network" alt="">
+<iframe title="frame"></iframe>
+<script>
+  // The network image comes from a listed host, the frame from another site; same server.
+  document.querySelector('[data-name=network]').src = `http://qp-network-ad.test:${location.port}/ad.gif`;
+  document.querySelector('iframe').src = `http://frame.test:${location.port}/frame`;
+  setTimeout(() => {
+    const late = document.createElement('div');
+    late.dataset.name = 'inserted';
+    late.className = 'qp-late-ad';
+    late.textContent = 'inserted after load';
+    document.body.append(late);
+    document.querySelector('[data-name=class-change]').className = 'qp-changed-ad';
+  }, 300);
+  window.states = () => Object.fromEntries([...document.querySelectorAll('[data-name]')]
+    .filter(element => element.tagName !== 'IMG')
+    .map(element => [element.dataset.name, getComputedStyle(element).display === 'none' ? 'hidden' : 'visible']));
+  window.frameStates = null;
+  addEventListener('message', event => {
+    if (event.source === frames[0]) window.frameStates = event.data;
+  });
+</script>

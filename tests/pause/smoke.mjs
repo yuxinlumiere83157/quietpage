@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import http from 'node:http';
 import os from 'node:os';
+import {realpathSync} from 'node:fs';
 import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -57,7 +58,7 @@ async function startReadyProbe() {
   };
 }
 
-function createController(distDir, profileDir) {
+export function createController(distDir, profileDir) {
   let browser = null;
   let sid = null;
 
@@ -723,7 +724,10 @@ async function runUpgradeSmoke() {
   }
 }
 
-if (process.argv.includes('--settings')) {
+const isMain = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+if (!isMain) {
+  // Imported for createController (tests/cosmetic/smoke.mjs).
+} else if (process.argv.includes('--settings')) {
   await runSettingsSmoke();
 } else if (process.argv.includes('--upgrade')) {
   await runUpgradeSmoke();
