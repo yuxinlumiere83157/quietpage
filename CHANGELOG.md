@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- Element hiding: the `##` rules of EasyList, EasyPrivacy and EasyList China hide ad elements on all sites.
+  - The compiler reads generic and site rules, `~site` exclusions, `#@#` exceptions and `$generichide` and `$elemhide` page exceptions, validates every selector with a CSS parser and writes one data file per list (`cosmetic/<ruleset>.json`), indexed by site and by the id or class each generic selector needs.
+  - Extended rules (`#?#`, `:has-text()`, `:-abp-` and similar), scriptlets and style rules are skipped and counted in the compile report, as are invalid selectors; an invalid selector drops only itself.
+  - A content script reports the ids and class names on each page, and the background worker inserts the matching selectors as a user stylesheet.
+  - Paused sites get no element hiding; a list's switch controls its network rules and its element hiding rules together.
+- The element hiding parts of EasyList (general, specific, specific for Adblock Plus, adult specific, general allowlist) in `lists.lock.json`.
+- `pnpm run smoke:cosmetic`, a browser test of element hiding on offline fixture pages, and `tests/perf/compare.mjs`, which compares two builds on the same pages.
+- Permissions and privacy section in the READMEs.
+
+### Changed
+
+- The extension asks for host access to all sites (`<all_urls>`), which element hiding needs. The build check now accepts exactly this host permission when element hiding data is present, and still rejects any other new permission.
+
 ## [0.2.1] - 2026-12-10
 
 ### Changed
@@ -58,7 +75,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yuxinlumiere83157/quietpage/releases/tag/v0.1.0

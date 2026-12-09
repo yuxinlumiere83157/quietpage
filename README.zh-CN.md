@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.2.1）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.3.0）。
 
 拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
