@@ -257,10 +257,10 @@ async function createSession(opts, profileDir) {
   };
   const togglePause = async (siteUrl, shouldPause) => {
     await openPopup(siteUrl);
-    const label = shouldPause ? '暂停此站点' : '恢复此站点';
-    await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(label)}`);
+    const label = shouldPause ? 'pause' : 'resume';
+    await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(label)}`);
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
     return evaluate('chrome.scripting.getRegisteredContentScripts()');
   };
   const close = () => closeBrowserCleanly(browser.proc, browser.cdp);
@@ -343,7 +343,7 @@ async function main() {
 
     // Verify registered scripts before any pause toggle: only trademe:css (no trademe:js) + msn:js intact
     await session.openPopup(`${TARGET_ORIGIN}/`);
-    await session.waitFor("document.querySelector('#toggle')?.textContent === '暂停此站点'");
+    await session.waitFor("document.querySelector('#toggle')?.dataset.action === 'pause'");
     const initialScripts = await session.evaluate('chrome.scripting.getRegisteredContentScripts()');
     const trademeCss = initialScripts.find((s) => s.id === 'trademe:css');
     const trademeJs = initialScripts.find((s) => s.id === 'trademe:js');

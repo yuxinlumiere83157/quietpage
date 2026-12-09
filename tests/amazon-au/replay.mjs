@@ -162,10 +162,10 @@ async function createSession(opts, profileDir) {
   };
   const togglePause = async (siteUrl, shouldPause) => {
     await openPopup(siteUrl);
-    const label = shouldPause ? '暂停此站点' : '恢复此站点';
-    await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(label)}`);
+    const label = shouldPause ? 'pause' : 'resume';
+    await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(label)}`);
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
     return evaluate('chrome.scripting.getRegisteredContentScripts()');
   };
   const close = () => closeBrowserCleanly(browser.proc, browser.cdp);
@@ -296,7 +296,7 @@ async function main() {
 
     // 1. Verify dynamic registrations: amazon_au:css only (no amazon_au:js), msn:js & trademe:css intact
     await session.openPopup(`${TARGET_ORIGIN}/`);
-    await session.waitFor("document.querySelector('#toggle')?.textContent === '暂停此站点'");
+    await session.waitFor("document.querySelector('#toggle')?.dataset.action === 'pause'");
     const initialScripts = await session.evaluate('chrome.scripting.getRegisteredContentScripts()');
     const amzCss = initialScripts.find((s) => s.id === 'amazon_au:css');
     const amzJs = initialScripts.find((s) => s.id === 'amazon_au:js');

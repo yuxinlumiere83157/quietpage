@@ -397,18 +397,18 @@ async function main() {
 
     async function toggleViaPopup(tabUrl, shouldPause) {
       await openProductPopup(tabUrl);
-      const expectedBeforeBtn = shouldPause ? '暂停此站点' : '恢复此站点';
+      const expectedAction = shouldPause ? 'pause' : 'resume';
       await waitForIn(
         browser.cdp,
         popupSid,
-        `document.querySelector('#toggle').textContent === ${JSON.stringify(expectedBeforeBtn)}`,
+        `document.querySelector('#toggle').dataset.action === ${JSON.stringify(expectedAction)}`,
       );
       const before = await readExtensionState();
       await evalIn(browser.cdp, popupSid, "document.querySelector('#toggle').click()");
       await waitForIn(
         browser.cdp,
         popupSid,
-        "document.querySelector('#status').textContent.includes('刷新页面后生效')",
+        "document.querySelector('#status').dataset.state === 'changed'",
       );
       const after = await readExtensionState();
       return {tabUrlPassedToPopup: tabUrl, before, after};

@@ -192,10 +192,10 @@ function createBrowserSession({browserBinary, extensionDir, profileDir}) {
 
   async function togglePause(siteUrl, shouldPause) {
     await openPopup(siteUrl);
-    const expectedLabel = shouldPause ? '暂停此站点' : '恢复此站点';
-    await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(expectedLabel)}`);
+    const expectedLabel = shouldPause ? 'pause' : 'resume';
+    await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(expectedLabel)}`);
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
   }
 
   return {

@@ -208,15 +208,15 @@ async function runWithSession({browserBinary, extensionDir, html, siteUrl}, fn) 
 
     async function setPaused(shouldPause) {
       await openPopup(targetOrigin + '/');
-      const wantLabel = shouldPause ? '暂停此站点' : '恢复此站点';
-      const alreadyLabel = shouldPause ? '恢复此站点' : '暂停此站点';
+      const wantAction = shouldPause ? 'pause' : 'resume';
+      const otherAction = shouldPause ? 'resume' : 'pause';
       await waitFor(
-        `(() => { const t = document.querySelector('#toggle')?.textContent; return t === ${JSON.stringify(wantLabel)} || t === ${JSON.stringify(alreadyLabel)}; })()`,
+        `(() => { const t = document.querySelector('#toggle')?.dataset.action; return t === ${JSON.stringify(wantAction)} || t === ${JSON.stringify(otherAction)}; })()`,
       );
-      const currentLabel = await evaluate("document.querySelector('#toggle')?.textContent");
-      if (currentLabel === wantLabel) {
+      const currentAction = await evaluate("document.querySelector('#toggle')?.dataset.action");
+      if (currentAction === wantAction) {
         await evaluate("document.querySelector('#toggle').click()");
-        await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')");
+        await waitFor("document.querySelector('#status')?.dataset.state === 'changed'");
       }
     }
 

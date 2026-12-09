@@ -231,10 +231,10 @@ async function main() {
     };
     const togglePause = async (siteUrl, shouldPause) => {
       await openPopup(siteUrl);
-      const label = shouldPause ? '暂停此站点' : '恢复此站点';
-      assert.equal(await waitFor(`document.querySelector('#toggle')?.textContent === ${JSON.stringify(label)}`, 8000), true);
+      const label = shouldPause ? 'pause' : 'resume';
+      assert.equal(await waitFor(`document.querySelector('#toggle')?.dataset.action === ${JSON.stringify(label)}`, 8000), true);
       await evaluate("document.querySelector('#toggle').click()");
-      assert.equal(await waitFor("document.querySelector('#status')?.textContent.includes('刷新页面后生效')", 8000), true);
+      assert.equal(await waitFor("document.querySelector('#status')?.dataset.state === 'changed'", 8000), true);
     };
 
     const waitResults = async () => {
