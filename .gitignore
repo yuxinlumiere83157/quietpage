@@ -1,5 +1,7 @@
 /domains.txt
 /easylist.txt
+/easyprivacy.txt
+/easylistchina.txt
 /dist*/
 /target/
 /node_modules/

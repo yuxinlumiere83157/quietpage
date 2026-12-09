@@ -15,6 +15,7 @@ import {
   EASYLIST_PARTS,
   LISTS_LOCK,
   deliverFilesSafely,
+  fetchAndVerifySnapshots,
   main,
   restoreDomains,
 } from './restore-domains.mjs';
@@ -618,5 +619,32 @@ describe('restore-domains atomic delivery', () => {
     assert.equal(EASYLIST_COMMIT, easyList.commit);
     assert.deepEqual(EASYLIST_PARTS.map(([path, sha256]) => ({ path, sha256 })), easyList.files);
     assert.equal(typeof restoreDomains, 'function');
+  });
+
+  it('restores every list in a lock: single files as is, several files behind a header', async () => {
+    const sha = (text) => createHash('sha256').update(text).digest('hex');
+    const files = {
+      ['https://raw.test/o/plain/' + 'a'.repeat(40) + '/hosts.txt']: 'ads.test\n',
+      ['https://raw.test/o/abp/' + 'b'.repeat(40) + '/x/one.txt']: '||one.test^\n',
+      ['https://raw.test/o/abp/' + 'b'.repeat(40) + '/x/two.txt']: '||two.test^\n',
+    };
+    const lock = {
+      lists: [
+        { id: 'plain', name: 'Plain', repository: 'o/plain', license: 'MIT', defaultEnabled: true, commit: 'a'.repeat(40),
+          output: 'plain.txt', files: [{ path: 'hosts.txt', sha256: sha('ads.test\n') }] },
+        { id: 'abp', name: 'Abp', repository: 'o/abp', license: 'MIT', source: 'https://abp.test/list.txt', defaultEnabled: false,
+          commit: 'b'.repeat(40), output: 'abp.txt',
+          files: [{ path: 'x/one.txt', sha256: sha('||one.test^\n') }, { path: 'x/two.txt', sha256: sha('||two.test^\n') }] },
+      ],
+    };
+    const fetchBytes = async (url) => Buffer.from(files[url]);
+    const result = await fetchAndVerifySnapshots({ lock, fetchBytes, rawBase: 'https://raw.test' });
+    assert.deepEqual(result.files.map((f) => [f.fileName, f.data.toString('utf8')]), [
+      ['plain.txt', 'ads.test\n'],
+      ['abp.txt', '[Adblock Plus 2.0]\n! Title: Abp\n! Source: https://abp.test/list.txt\n! Commit: ' + 'b'.repeat(40) + '\n' +
+        '! *** abp:x/one.txt ***\n||one.test^\n\n! *** abp:x/two.txt ***\n||two.test^\n'],
+    ]);
+    files['https://raw.test/o/abp/' + 'b'.repeat(40) + '/x/two.txt'] = 'tampered\n';
+    await assert.rejects(fetchAndVerifySnapshots({ lock, fetchBytes, rawBase: 'https://raw.test' }), /Snapshot digest mismatch for x\/two\.txt/);
   });
 });

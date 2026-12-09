@@ -13,7 +13,7 @@ const ID_RE = /^[a-z][a-z0-9-]*$/;
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const PATH_RE = /^[\w.-]+(\/[\w.-]+)*$/;
 const OUTPUT_RE = /^[\w.-]+\.txt$/;
-const LIST_KEYS = ['id', 'name', 'repository', 'license', 'source', 'commit', 'output', 'files'];
+const LIST_KEYS = ['id', 'name', 'repository', 'license', 'source', 'defaultEnabled', 'commit', 'output', 'files'];
 
 function fail(message) {
   throw new Error(`lists.lock.json: ${message}`);
@@ -39,6 +39,7 @@ export function validateLock(lock) {
       if (typeof list[key] !== 'string' || list[key].trim() === '') fail(`${label}: missing ${key}`);
     }
     if (list.source !== undefined && !/^https:\/\/\S+$/.test(list.source)) fail(`${label}: invalid source`);
+    if (typeof list.defaultEnabled !== 'boolean') fail(`${label}: defaultEnabled must be true or false`);
     if (typeof list.repository !== 'string' || !REPO_RE.test(list.repository)) fail(`${label}: invalid repository`);
     if (typeof list.commit !== 'string' || !COMMIT_RE.test(list.commit)) fail(`${label}: invalid commit`);
     if (typeof list.output !== 'string' || !OUTPUT_RE.test(list.output)) fail(`${label}: invalid output`);
@@ -93,6 +94,11 @@ export function findList(lock, id) {
   const list = lock.lists.find(entry => entry.id === id);
   if (!list) fail(`no list with id "${id}"`);
   return list;
+}
+
+/** Static ruleset id (and dist file name without `.json`) of a list: `easylist-china` -> `easylist_china`. */
+export function rulesetId(list) {
+  return list.id.replaceAll('-', '_');
 }
 
 /** Raw download URL of one pinned file. */
