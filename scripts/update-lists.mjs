@@ -9,6 +9,7 @@
 // The comparison is printed and, with --summary-file, written as Markdown.
 //
 // Usage: node scripts/update-lists.mjs [--summary-file <path>] [--date YYYY-MM-DD]
+// The changelog date defaults to today in Pacific/Auckland.
 // When GITHUB_OUTPUT is set, writes `changed` (true/false), `version` and `total` (rules in
 // all lists) to it.
 // Exit codes: 0 updated or already current, 1 error.
@@ -71,6 +72,18 @@ export async function planUpdate(lock, { resolveCommit, fetchBytes }) {
     if (list.files.some((file, i) => file.sha256 !== before.files[i].sha256)) changed.push(list.id);
   }
   return { lock: next, changed };
+}
+
+/** Time zone of the changelog dates, so a release is dated the same wherever it is prepared. */
+export const CHANGELOG_TIME_ZONE = 'Pacific/Auckland';
+
+/** The date of `now` in CHANGELOG_TIME_ZONE, as YYYY-MM-DD. */
+export function changelogDate(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: CHANGELOG_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const part = type => parts.find(p => p.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 export function bumpPatch(version) {
@@ -209,7 +222,7 @@ async function main() {
       date: { type: 'string' },
     },
   });
-  const date = values.date ?? new Date().toISOString().slice(0, 10);
+  const date = values.date ?? changelogDate();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`invalid --date ${date}`);
   const output = async text => {
     if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);

@@ -4,22 +4,22 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.2.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.2.1）。
 
 拦截规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
 ## 功能
 
-- **网络拦截**：每个拦截名单编译为独立的静态规则集，可在设置页中单独开关。4 个列表共 8,851 条静态规则，默认全部开启。
+- **网络拦截**：每个拦截名单编译为独立的静态规则集，可在设置页中单独开关。4 个列表共 8,855 条静态规则，默认全部开启。
 
   | 列表 | 默认 | 规则数 | 整域名主机 | 限定资源类型的规则 | 主机加路径规则 | 放行规则 |
   |---|---|---|---|---|---|---|
-  | anti-AD | 开启 | 205 | 101,242 | 0 | 0 | 2 |
-  | EasyList | 开启 | 1,763 | 48,982 | 12 | 1,653 | 0 |
-  | EasyPrivacy | 开启 | 3,984 | 11,682 | 17 | 3,939 | 0 |
+  | anti-AD | 开启 | 205 | 102,495 | 0 | 0 | 0 |
+  | EasyList | 开启 | 1,767 | 49,928 | 12 | 1,655 | 0 |
+  | EasyPrivacy | 开启 | 3,984 | 11,709 | 17 | 3,939 | 0 |
   | EasyList China | 开启 | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
-  整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。两条放行规则范围很窄，用于两个网站上已确认的第三方图片误拦。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
+  整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。放行规则是范围很窄的例外，用于已确认的误拦，列在 `crates/domain-compiler/scoped-exceptions.json` 中；目前没有。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
 - **自定义规则**：在设置页中输入 Adblock Plus 网络规则：`||host^` 和 `||host/path`，支持 `$third-party` 和资源类型选项，以及 `@@` 例外。不支持的行会列出行号和原因。例外优先于所有名单规则。
 - **MSN**（`www.msn.com`）：清洗页面读取的 JSON，去掉快捷栏中的赞助图标；在页面的 Shadow DOM 中隐藏新闻流里的赞助卡片。
 - **Trade Me**（`www.trademe.co.nz`）：在 Marketplace 搜索的图库视图中隐藏标有 "Sponsored" 的商品。
@@ -92,8 +92,8 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 
 拦截名单不包含在仓库中，而是在构建时下载，并保留各自的许可证：
 
-- **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `3c730d21fb1e88f810c6c481f34300bbd2e06891`，SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`。
-- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `ac87e309989b4208be82475803f0d5fbb4fd4e98`，每个名单分片（EasyList 8 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
+- **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`，SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`。
+- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`，每个名单分片（EasyList 8 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 - **EasyList China**（[easylist/easylistchina](https://github.com/easylist/easylistchina)）：许可证与 EasyList 相同，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`，SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`。
 
 用这些名单构建出的规则文件属于其衍生作品；如果分发构建产物，请遵守上游许可证的条款。

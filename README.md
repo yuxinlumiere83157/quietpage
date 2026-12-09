@@ -4,22 +4,22 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.2.0).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.2.1).
 
 The block rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
 
 ## Features
 
-- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,851 static rules in 4 lists, all on by default.
+- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,855 static rules in 4 lists, all on by default.
 
   | List | Default | Rules | Whole-domain hosts | Rules restricted to resource types | Host-and-path rules | Allow rules |
   |---|---|---|---|---|---|---|
-  | anti-AD | on | 205 | 101,242 | 0 | 0 | 2 |
-  | EasyList | on | 1,763 | 48,982 | 12 | 1,653 | 0 |
-  | EasyPrivacy | on | 3,984 | 11,682 | 17 | 3,939 | 0 |
+  | anti-AD | on | 205 | 102,495 | 0 | 0 | 0 |
+  | EasyList | on | 1,767 | 49,928 | 12 | 1,655 | 0 |
+  | EasyPrivacy | on | 3,984 | 11,709 | 17 | 3,939 | 0 |
   | EasyList China | on | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
-  Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. The two allow rules are narrowly scoped exceptions for documented false positives (third-party images on two sites). EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
+  Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. Allow rules are narrowly scoped exceptions for documented false positives, listed in `crates/domain-compiler/scoped-exceptions.json`; there are none at present. EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
 - **Custom rules.** Adblock Plus network rules entered in the settings page: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions. Unsupported lines are listed with their line number and the reason. Exceptions take precedence over all list rules.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
@@ -92,8 +92,8 @@ The code in this repository is released under the [MIT License](LICENSE).
 
 The block lists are not included in the repository; they are downloaded at build time and keep their own licences:
 
-- **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `3c730d21fb1e88f810c6c481f34300bbd2e06891`, SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`.
-- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ac87e309989b4208be82475803f0d5fbb4fd4e98`; the SHA-256 of each list part (8 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
+- **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`, SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`.
+- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`; the SHA-256 of each list part (8 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
 - **EasyList China** ([easylist/easylistchina](https://github.com/easylist/easylistchina)): same licence as EasyList, see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`, SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`.
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.
