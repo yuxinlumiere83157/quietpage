@@ -1,10 +1,15 @@
 name: Release
 
-# Pushing a tag vX.Y.Z publishes a GitHub release with the packaged extension.
-# Running the workflow manually does everything except publishing (a dry run).
+# Publishes a GitHub release with the packaged extension when:
+# - a push to main changes package.json and its version has no vX.Y.Z tag yet: the workflow
+#   creates the tag on that commit after the checks pass, then publishes;
+# - a vX.Y.Z tag is pushed: publishes that tag.
+# Running the workflow manually does everything except tagging and publishing (a dry run).
 # See docs/releasing.md.
 on:
   push:
+    branches: [main]
+    paths: [package.json]
     tags: ['v*']
   workflow_dispatch:
 
@@ -16,12 +21,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: decide what to release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # mode: publish (tag pushed), tag-and-publish (new version on main),
+      # skip (version on main already tagged) or dry-run (manual run).
+      - name: Compare package.json version with existing tags
+        id: plan
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag=""
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            mode=dry-run
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            mode=publish
+            tag="$GITHUB_REF_NAME"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            mode=skip
+            echo "v$version already exists; nothing to release."
+          else
+            mode=tag-and-publish
+            tag="v$version"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version $version, mode $mode${tag:+, tag $tag}"
+
   release:
     name: package and publish
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
@@ -37,8 +80,8 @@ jobs:
       - name: Check tag, package.json version and changelog
         id: version
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            node scripts/release-notes.mjs --notes-file release-notes.md --tag "$GITHUB_REF_NAME"
+          if [ -n "$TAG" ]; then
+            node scripts/release-notes.mjs --notes-file release-notes.md --tag "$TAG"
           else
             node scripts/release-notes.mjs --notes-file release-notes.md
           fi
@@ -68,8 +111,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # A tag pushed with the workflow token does not start another workflow run,
+      # so this run goes on to publish the release itself.
+      - name: Create tag
+        if: env.MODE == 'tag-and-publish'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "Quietpage $VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
       - name: Publish release
-        if: github.event_name == 'push'
+        if: env.MODE == 'publish' || env.MODE == 'tag-and-publish'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -77,7 +132,7 @@ jobs:
         run: |
           flags=()
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
+          gh release create "$TAG" --verify-tag "${flags[@]}" \
             --title "Quietpage $VERSION" --notes-file release-notes.md \
             "release/quietpage-$VERSION.zip" \
             "release/quietpage-$VERSION.sha256" \
