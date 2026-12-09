@@ -2,22 +2,24 @@
 
 ## Refreshing the block lists
 
+To add a list, add an entry to `lists.lock.json` (ID, name, repository, licence, commit, output file, files with SHA-256, and `defaultEnabled`) after checking that its licence allows distributing rules derived from it, run `node scripts/restore-domains.mjs`, and add the list's row and licence to both READMEs.
+
 `lists.lock.json` pins every upstream list to a commit, with the SHA-256 of each file taken from it and the list's licence. `scripts/restore-domains.mjs` downloads exactly these files and fails on any hash mismatch.
 
 `node scripts/update-lists.mjs` refreshes the pins. For each list it resolves the upstream `HEAD` commit, downloads the pinned files at that commit and compares their hashes; a list whose files did not change keeps its old commit. If anything changed, it:
 
-1. builds the old and the new pins and compares the compile reports;
+1. builds the old and the new pins and compares the compile reports of each list;
 2. writes the new pins to `lists.lock.json`;
 3. updates the counts, pinned commits and version in `README.md` and `README.zh-CN.md`;
-4. bumps the patch version in `package.json` and moves `[Unreleased]` into a dated `CHANGELOG.md` section with an entry such as "Updated the block lists: anti-AD to `593d3d7`, EasyList to `93725cf` (1,882 rules)."
+4. bumps the patch version in `package.json` and moves `[Unreleased]` into a dated `CHANGELOG.md` section with an entry such as "Updated the block lists: anti-AD to `593d3d7`, EasyList to `93725cf` (N rules)." N is the total rule count of all lists.
 
-It prints a summary of the changes: rule and domain counts, kept and skipped entries per source, and whether the two scoped image allow rules still override a block rule (the compiler drops an allow rule when its host is no longer blocked). `--summary-file <path>` also writes the summary as Markdown.
+It prints a summary of the changes: rule and domain counts per list, kept and skipped entries per source, and whether the two scoped image allow rules still override a block rule in some list (the compiler drops an allow rule from a list that no longer blocks its host). `--summary-file <path>` also writes the summary as Markdown.
 
 The **Refresh block lists** workflow (`.github/workflows/refresh-lists.yml`) runs this every Monday and can be started from the Actions tab. When the lists changed, it runs the unit tests, the production build, the documentation count check and the reproducibility check, and only then opens a pull request from `chore/refresh-lists` with the summary. Pull requests opened with the workflow token do not start CI, which is why the checks run in the refresh workflow. A later run replaces the branch and updates the open pull request. Pull requests are not merged automatically; merging one publishes the release (see below).
 
 The repository setting "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General) must be enabled for the workflow to open the pull request.
 
-CI runs on every pull request and on `main`. After the build it runs `node scripts/check-docs-counts.mjs`, which fails if either README or the newest rule count in the changelog does not match the built ruleset, or if the READMEs do not quote the pinned commits and the package version.
+CI runs on every pull request and on `main`. After the build it runs `node scripts/check-docs-counts.mjs`, which fails if the block list table in either README or the newest rule count in the changelog does not match the built rulesets, or if the READMEs do not quote the pinned commits and the package version.
 
 ## Making a release
 
