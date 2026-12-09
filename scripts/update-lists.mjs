@@ -9,7 +9,8 @@
 // The comparison is printed and, with --summary-file, written as Markdown.
 //
 // Usage: node scripts/update-lists.mjs [--summary-file <path>] [--date YYYY-MM-DD]
-// When GITHUB_OUTPUT is set, writes `changed` (true/false) and `version` to it.
+// When GITHUB_OUTPUT is set, writes `changed` (true/false), `version` and `total` (rules in
+// all lists) to it.
 // Exit codes: 0 updated or already current, 1 error.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,7 +18,7 @@ import { appendFile, readFile, realpath, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { countsFromBuild, expectedPhrases, pinsFromLock } from './check-docs-counts.mjs';
+import { countsForLock, expectedPhrases, pinsFromLock, totalRules } from './check-docs-counts.mjs';
 import { formatLock, rawFileUrl, readLock } from './lists-lock.mjs';
 import { downloadBytes } from './restore-domains.mjs';
 
@@ -113,62 +114,62 @@ export function changelogEntry(lock, changed, total) {
 }
 
 /**
- * For each configured scoped exception: whether the build still has its allow rule (the
- * compiler drops exceptions whose request domain is no longer blocked) and which block
- * rule covers the request domain.
+ * For each configured scoped exception: whether a list still has its allow rule (the compiler
+ * drops exceptions whose request domain that list does not block) and which block rule of
+ * that list covers the request domain. `lists` are `{name, rules}`.
  */
-export function scopedExceptionStatus(rules, exceptions) {
+export function scopedExceptionStatus(lists, exceptions) {
   const covers = (domains, host) => domains.some(d => host === d || host.endsWith(`.${d}`));
   return exceptions.map(exception => {
-    const allow = rules.find(rule =>
-      rule.action.type === 'allow' &&
-      rule.condition.initiatorDomains?.includes(exception.initiatorDomain) &&
-      rule.condition.requestDomains?.includes(exception.requestDomain));
-    const block = rules.find(rule =>
-      rule.action.type === 'block' &&
-      rule.condition.urlFilter === undefined &&
-      covers(rule.condition.requestDomains ?? [], exception.requestDomain));
-    return {
-      initiatorDomain: exception.initiatorDomain,
-      requestDomain: exception.requestDomain,
-      allowRuleId: allow?.id ?? null,
-      blockRuleId: block?.id ?? null,
-    };
+    for (const list of lists) {
+      const allow = list.rules.find(rule =>
+        rule.action.type === 'allow' &&
+        rule.condition.initiatorDomains?.includes(exception.initiatorDomain) &&
+        rule.condition.requestDomains?.includes(exception.requestDomain));
+      if (!allow) continue;
+      const block = list.rules.find(rule =>
+        rule.action.type === 'block' &&
+        rule.condition.urlFilter === undefined &&
+        covers(rule.condition.requestDomains ?? [], exception.requestDomain));
+      return { ...exception, list: list.name, allowRuleId: allow.id, blockRuleId: block?.id ?? null };
+    }
+    return { ...exception, list: null, allowRuleId: null, blockRuleId: null };
   });
 }
 
-function row(label, before, after) {
+function change(before, after) {
+  if (before === after) return fmt(after);
   const delta = after - before;
-  const sign = delta > 0 ? '+' : '';
-  return `| ${label} | ${fmt(before)} | ${fmt(after)} | ${delta === 0 ? '0' : sign + fmt(delta)} |`;
+  return `${fmt(before)} → ${fmt(after)} (${delta > 0 ? '+' : ''}${fmt(delta)})`;
 }
 
+/** Markdown comparison of two builds; `before`/`after` are `{lists: [{id, name, counts, report}]}`. */
 export function formatSummary({ oldLock, newLock, changed, before, after, exceptions, oldVersion, newVersion }) {
   const lines = ['### Lists', '', '| List | Before | After | Changed |', '|---|---|---|---|'];
-  newLock.lists.forEach((list, i) => {
-    const old = oldLock.lists[i];
+  for (const list of newLock.lists) {
+    const old = oldLock.lists.find(entry => entry.id === list.id);
     lines.push(`| ${list.name} (${list.repository}) | \`${short(old.commit)}\` | \`${short(list.commit)}\` | ${changed.includes(list.id) ? 'yes' : 'no'} |`);
-  });
-  const b = before.counts;
-  const a = after.counts;
-  lines.push('', '### Ruleset', '', '| | Before | After | Change |', '|---|---|---|---|');
-  lines.push(row('Rules', b.total, a.total));
-  lines.push(row('Whole-domain rules', b.wholeDomainRules, a.wholeDomainRules));
-  lines.push(row('Whole-domain hosts', b.wholeDomainHosts, a.wholeDomainHosts));
-  lines.push(row('Resource-type rules', b.typedRules, a.typedRules));
-  lines.push(row('Resource-type hosts', b.typedHosts, a.typedHosts));
-  lines.push(row('Host-and-path rules', b.pathRules, a.pathRules));
-  lines.push(row('Allow rules', b.allowRules, a.allowRules));
+  }
+  lines.push('', '### Rulesets', '',
+    '| List | Rules | Whole-domain hosts | Resource-type rules | Host-and-path rules | Allow rules |',
+    '|---|---|---|---|---|---|');
+  for (const list of after.lists) {
+    const a = list.counts;
+    const b = before.lists.find(entry => entry.id === list.id).counts;
+    lines.push(`| ${list.name} | ${['total', 'wholeDomainHosts', 'typedRules', 'pathRules', 'allowRules'].map(key => change(b[key], a[key])).join(' | ')} |`);
+  }
+  lines.push(`| All lists | ${change(totalRules(before.lists), totalRules(after.lists))} | | | | |`);
   lines.push('', '### Sources', '', '| Source | Kept before | Kept after | Skipped before | Skipped after |', '|---|---|---|---|---|');
-  for (const source of after.report.sources) {
-    const old = before.report.sources.find(s => s.name === source.name) ?? { kept: 0, skippedTotal: 0 };
+  const beforeSources = before.lists.flatMap(list => list.report.sources);
+  for (const source of after.lists.flatMap(list => list.report.sources)) {
+    const old = beforeSources.find(s => s.name === source.name) ?? { kept: 0, skippedTotal: 0 };
     lines.push(`| ${source.name} | ${fmt(old.kept)} | ${fmt(source.kept)} | ${fmt(old.skippedTotal)} | ${fmt(source.skippedTotal)} |`);
   }
   lines.push('', '### Scoped image allow rules', '');
   for (const e of exceptions) {
     const state = e.allowRuleId !== null
-      ? `still needed: blocked by rule ${e.blockRuleId}, allowed by rule ${e.allowRuleId}`
-      : 'no longer blocked, so the allow rule was dropped; consider removing the entry from `scoped-exceptions.json`';
+      ? `still needed: ${e.list} blocks it with rule ${e.blockRuleId} and allows it with rule ${e.allowRuleId}`
+      : 'no list blocks it any more, so the allow rule was dropped; consider removing the entry from `scoped-exceptions.json`';
     lines.push(`- \`${e.requestDomain}\` on \`${e.initiatorDomain}\`: ${state}.`);
   }
   lines.push('', `Version: ${oldVersion} → ${newVersion}.`, '');
@@ -179,14 +180,14 @@ function run(command, args) {
   execFileSync(command, args, { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
 }
 
+const BUILD_ARGS = ['build.mjs', '--mode', 'prod', '--lists', 'lists.lock.json'];
+
 /** Restores the lists pinned in lists.lock.json and runs the production build. */
 async function restoreAndBuild() {
   run(process.execPath, ['scripts/restore-domains.mjs']);
-  run(process.execPath, ['build.mjs', '--mode', 'prod', '--domains', 'domains.txt', '--domains', 'easylist.txt']);
+  run(process.execPath, BUILD_ARGS);
   run(process.execPath, ['scripts/check-budget.mjs', 'dist']);
-  const rules = JSON.parse(await readFile(resolve(REPO_ROOT, 'dist/anti_ad.json'), 'utf8'));
-  const report = JSON.parse(await readFile(resolve(REPO_ROOT, 'target/compile-report.json'), 'utf8'));
-  return { rules, report, counts: countsFromBuild(rules, report) };
+  return { lists: await countsForLock(readLock(resolve(REPO_ROOT, 'lists.lock.json')), REPO_ROOT) };
 }
 
 async function main() {
@@ -230,8 +231,8 @@ async function main() {
     throw error;
   }
 
-  const oldPhrases = expectedPhrases(before.counts, pinsFromLock(oldLock, oldVersion));
-  const newPhrases = expectedPhrases(after.counts, pinsFromLock(newLock, newVersion));
+  const oldPhrases = expectedPhrases(before.lists, pinsFromLock(oldLock, oldVersion));
+  const newPhrases = expectedPhrases(after.lists, pinsFromLock(newLock, newVersion));
   for (const file of ['README.md', 'README.zh-CN.md']) {
     await writeFile(resolve(REPO_ROOT, file), replacePhrases(await read(file), oldPhrases[file], newPhrases[file], file));
   }
@@ -240,11 +241,11 @@ async function main() {
     version: newVersion,
     previous: oldVersion,
     date,
-    entry: changelogEntry(newLock, changed, after.counts.total),
+    entry: changelogEntry(newLock, changed, totalRules(after.lists)),
   }));
 
   // Rebuild so that dist/manifest.json carries the new version.
-  run(process.execPath, ['build.mjs', '--mode', 'prod', '--domains', 'domains.txt', '--domains', 'easylist.txt']);
+  run(process.execPath, BUILD_ARGS);
 
   const exceptions = JSON.parse(await read('crates/domain-compiler/scoped-exceptions.json'));
   const summary = formatSummary({
@@ -253,13 +254,13 @@ async function main() {
     changed,
     before,
     after,
-    exceptions: scopedExceptionStatus(after.rules, exceptions),
+    exceptions: scopedExceptionStatus(after.lists, exceptions),
     oldVersion,
     newVersion,
   });
   console.log(summary);
   if (values['summary-file']) await writeFile(values['summary-file'], summary);
-  await output(`changed=true\nversion=${newVersion}\n`);
+  await output(`changed=true\nversion=${newVersion}\ntotal=${fmt(totalRules(after.lists))}\n`);
 }
 
 async function isEntrypoint(url) {

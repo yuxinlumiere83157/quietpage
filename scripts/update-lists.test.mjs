@@ -101,12 +101,13 @@ describe('update-lists', () => {
       { id: 2, action: { type: 'block' }, condition: { urlFilter: '||gone.test/ads/' } },
       { id: 3, action: { type: 'allow' }, condition: { initiatorDomains: ['site.test'], requestDomains: ['img.cdn.test'] } },
     ];
-    assert.deepEqual(scopedExceptionStatus(rules, [
+    const lists = [{ name: 'Other', rules: [rules[1]] }, { name: 'One', rules }];
+    assert.deepEqual(scopedExceptionStatus(lists, [
       { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test' },
       { initiatorDomain: 'other.test', requestDomain: 'gone.test' },
     ]), [
-      { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', allowRuleId: 3, blockRuleId: 1 },
-      { initiatorDomain: 'other.test', requestDomain: 'gone.test', allowRuleId: null, blockRuleId: null },
+      { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', list: 'One', allowRuleId: 3, blockRuleId: 1 },
+      { initiatorDomain: 'other.test', requestDomain: 'gone.test', list: null, allowRuleId: null, blockRuleId: null },
     ]);
   });
 
@@ -116,17 +117,28 @@ describe('update-lists', () => {
       oldLock: lock,
       newLock: { lists: [lock.lists[0], { ...lock.lists[1], commit: commit('d') }] },
       changed: ['two'],
-      before: { counts, report: { sources: [{ name: 'two.txt', kept: 90, skippedTotal: 5 }] } },
-      after: { counts: { ...counts, total: 12, wholeDomainHosts: 1100 }, report: { sources: [{ name: 'two.txt', kept: 95, skippedTotal: 4 }] } },
-      exceptions: [{ initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', allowRuleId: 3, blockRuleId: 1 }],
+      before: { lists: [
+        { id: 'one', name: 'One', counts, report: { sources: [{ name: 'one.txt', kept: 10, skippedTotal: 0 }] } },
+        { id: 'two', name: 'Two', counts, report: { sources: [{ name: 'two.txt', kept: 90, skippedTotal: 5 }] } },
+      ] },
+      after: { lists: [
+        { id: 'one', name: 'One', counts, report: { sources: [{ name: 'one.txt', kept: 10, skippedTotal: 0 }] } },
+        { id: 'two', name: 'Two', counts: { ...counts, total: 12, wholeDomainHosts: 1100 }, report: { sources: [{ name: 'two.txt', kept: 95, skippedTotal: 4 }] } },
+      ] },
+      exceptions: [
+        { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', list: 'Two', allowRuleId: 3, blockRuleId: 1 },
+        { initiatorDomain: 'site.test', requestDomain: 'gone.test', list: null, allowRuleId: null, blockRuleId: null },
+      ],
       oldVersion: '0.1.0',
       newVersion: '0.1.1',
     });
     assert.match(summary, /\| Two \(o\/two\) \| `bbbbbbb` \| `ddddddd` \| yes \|/);
-    assert.match(summary, /\| Rules \| 10 \| 12 \| \+2 \|/);
-    assert.match(summary, /\| Whole-domain hosts \| 1,000 \| 1,100 \| \+100 \|/);
+    assert.match(summary, /\| One \| 10 \| 1,000 \| 1 \| 3 \| 1 \|/);
+    assert.match(summary, /\| Two \| 10 → 12 \(\+2\) \| 1,000 → 1,100 \(\+100\) \| 1 \| 3 \| 1 \|/);
+    assert.match(summary, /\| All lists \| 20 → 22 \(\+2\) \|/);
     assert.match(summary, /\| two\.txt \| 90 \| 95 \| 5 \| 4 \|/);
-    assert.match(summary, /`img\.cdn\.test` on `site\.test`: still needed: blocked by rule 1, allowed by rule 3\./);
+    assert.match(summary, /`img\.cdn\.test` on `site\.test`: still needed: Two blocks it with rule 1 and allows it with rule 3\./);
+    assert.match(summary, /`gone\.test` on `site\.test`: no list blocks it any more/);
     assert.match(summary, /Version: 0\.1\.0 → 0\.1\.1\./);
   });
 });

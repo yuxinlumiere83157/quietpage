@@ -58,7 +58,7 @@ jobs:
         if: steps.update.outputs.changed == 'true'
         run: pnpm run test
 
-      # The unit tests overwrite target/compile-report.json, so build again before the count check.
+      # The unit tests overwrite build outputs, so build again before the count check.
       - name: Production build, budget and documentation counts
         if: steps.update.outputs.changed == 'true'
         run: pnpm run build && node scripts/check-docs-counts.mjs
@@ -72,10 +72,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.update.outputs.version }}
+          TOTAL: ${{ steps.update.outputs.total }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          total=$(node -p "require('./dist/anti_ad.json').length.toLocaleString('en-US')")
-          title="chore: update block lists ($total rules)"
+          title="chore: update block lists ($TOTAL rules)"
           {
             echo "Updates the pinned block lists and prepares version $VERSION. Merging publishes the release."
             echo
