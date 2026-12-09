@@ -6,10 +6,10 @@
       "repository": "privacy-protection-tools/anti-AD",
       "license": "MIT",
       "defaultEnabled": true,
-      "commit": "3c730d21fb1e88f810c6c481f34300bbd2e06891",
+      "commit": "593d3d7ac36a5c386b24d4f3b88ca0598dc25b52",
       "output": "domains.txt",
       "files": [
-        { "path": "anti-ad-domains.txt", "sha256": "d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878" }
+        { "path": "anti-ad-domains.txt", "sha256": "338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc" }
       ]
     },
     {
@@ -19,15 +19,15 @@
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "source": "https://easylist.to/easylist/easylist.txt",
       "defaultEnabled": true,
-      "commit": "ac87e309989b4208be82475803f0d5fbb4fd4e98",
+      "commit": "a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5",
       "output": "easylist.txt",
       "files": [
-        { "path": "easylist/easylist_adservers.txt", "sha256": "06ed739528f32f1cf157f0b9d5a808c5a0bb8e3b74ae1b95b099810af7377289" },
-        { "path": "easylist/easylist_thirdparty.txt", "sha256": "9abadba5b81a2521df6e8171d63b1b259e5776969c7b767ce188c71078f6cb5b" },
-        { "path": "easylist/easylist_specific_block.txt", "sha256": "11eb54ddfbdb195188dbc57bc9c0272fca613929e6e4ce159ecad81eec520efc" },
+        { "path": "easylist/easylist_adservers.txt", "sha256": "944b9ed23bda34e782c332ed25f0898c7bef4a285aba3674469779f6bedea73f" },
+        { "path": "easylist/easylist_thirdparty.txt", "sha256": "c34254adfddac1b27d7c1cdd24e62bd70e2315cd5a2cea7447c5d3a36d4feb7b" },
+        { "path": "easylist/easylist_specific_block.txt", "sha256": "de0e0d27538fce77394d41dcbde13ae4e6a60bff4b3c1e10d20f58a2af8e270a" },
         { "path": "easylist_adult/adult_adservers.txt", "sha256": "0061e05d59f428f4abaee0d5a9b010a2a200b0f7202da68b23397cf048986be9" },
         { "path": "easylist_adult/adult_thirdparty.txt", "sha256": "20698d9e841fca2cd5b2bc6204142e9aac39e2d576a57a3494373d4a0acf22c7" },
-        { "path": "easylist_adult/adult_specific_block.txt", "sha256": "5ed5f87390c60acb2873f695fd3f4c3259f23eabcba9c4801559507d536b8c41" },
+        { "path": "easylist_adult/adult_specific_block.txt", "sha256": "a6e666d47b956bbd3a0ae7416ef260dac279c27527af05cdc1b92a95b9e0defa" },
         { "path": "easylist/easylist_allowlist.txt", "sha256": "bde64b1d292b91dfe5769e1adacad7a43179b76647a159cbc1e8a852de6782ea" },
         { "path": "easylist_adult/adult_allowlist.txt", "sha256": "79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84" }
       ]
@@ -39,21 +39,21 @@
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "source": "https://easylist.to/easylist/easyprivacy.txt",
       "defaultEnabled": true,
-      "commit": "ac87e309989b4208be82475803f0d5fbb4fd4e98",
+      "commit": "a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5",
       "output": "easyprivacy.txt",
       "files": [
         { "path": "easyprivacy/easyprivacy_trackingservers.txt", "sha256": "df240b596ceb5833287704cfe455d047ffd2a09804ac82782e077e17c1b55fec" },
-        { "path": "easyprivacy/easyprivacy_trackingservers_general.txt", "sha256": "5383972500e77603ece5e0ed75c028a43d002029d0dc1916291b341583e6a260" },
-        { "path": "easyprivacy/easyprivacy_trackingservers_thirdparty.txt", "sha256": "9becc946f20c37d0f76767d0fceccfe7f5b9d348a4fa58b38817086060f353bb" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_general.txt", "sha256": "3f3e4ad545066d129d2d7f4c3435b79787d371e8cfb7bd280d1aa2df67a27574" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_thirdparty.txt", "sha256": "15d8e3fff8fe3812afbfc86ea6bb348af0d5b62c1dfd1e003a9edc4cd3c77fbd" },
         { "path": "easyprivacy/easyprivacy_trackingservers_international.txt", "sha256": "9c67cc2d4ae438526b2fdfa1a07b21d286273684647cc381f2d0441eb19c5d42" },
-        { "path": "easyprivacy/easyprivacy_trackingservers_admiral.txt", "sha256": "89deb801503465f712fd7d8c25d4fe2373f1350e2fc138ba0cc4e15ee8ffb265" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_admiral.txt", "sha256": "60cb2e55571ae29db1a035d0126e7d11b2c2edd1b625b4e817b54ddee6ac0155" },
         { "path": "easyprivacy/easyprivacy_trackingservers_mining.txt", "sha256": "02cfebfc3b402172cc4cbb0cb8a9ecb06423b770b451207afa6b8580d21e1cef" },
         { "path": "easyprivacy/easyprivacy_trackingservers_notifications.txt", "sha256": "250d26c4fd73bd105fc8b0717be519bfd181358977de206935dbc58bfe4a66f6" },
-        { "path": "easyprivacy/easyprivacy_thirdparty.txt", "sha256": "20b00f9d6db0e8f4093297c66a4c8931735bd9f77a66671d5684dd376584a861" },
-        { "path": "easyprivacy/easyprivacy_thirdparty_international.txt", "sha256": "515ddcd715b497e962bca6f1dda3943ec24ccabdbcec1bb2675f55645d91ed12" },
-        { "path": "easyprivacy/easyprivacy_specific.txt", "sha256": "463272ffc9ef0b107b544f97c94e7425ef36234cf4f276ed4f1e0fc592d1af05" },
+        { "path": "easyprivacy/easyprivacy_thirdparty.txt", "sha256": "e62ea92778e695304d7635d58b52c5da3e08dc5de837f75fe988ed0e32c7a3c1" },
+        { "path": "easyprivacy/easyprivacy_thirdparty_international.txt", "sha256": "51e1ec3e7d6873b8faccbc38b7c9a3f52482171067e58c66cd39a142bccf24d2" },
+        { "path": "easyprivacy/easyprivacy_specific.txt", "sha256": "21eb215a5693eb6d4731629cf862e7ca424d1f0d115b919423dfa3197b3724b3" },
         { "path": "easyprivacy/easyprivacy_specific_international.txt", "sha256": "5aa8dcfcea70bfc3fb556bb8916fbcdcf4648d48b253e14e5987d620b4c4f218" },
-        { "path": "easyprivacy/easyprivacy_allowlist.txt", "sha256": "8896840582956ba7295395a128b3af8f8d59e6b94225ede0e59a4610cfdf2d89" },
+        { "path": "easyprivacy/easyprivacy_allowlist.txt", "sha256": "a33be7837ff4a583a6df8f4393df232316f54087345973d5608e9c5adf06468c" },
         { "path": "easyprivacy/easyprivacy_allowlist_international.txt", "sha256": "c8132b02326b546e45ba0d6d1f81d39f47a0dd35467829478a8bd6d68fad53a8" }
       ]
     },

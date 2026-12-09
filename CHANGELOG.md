@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
+### Changed
+
+- Updated the block lists: anti-AD to `593d3d7`, EasyList to `a8fc9d3`, EasyPrivacy to `a8fc9d3` (8,855 rules).
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
@@ -48,6 +54,7 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yuxinlumiere83157/quietpage/releases/tag/v0.1.0
