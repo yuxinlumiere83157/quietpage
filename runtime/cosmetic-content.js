@@ -5,17 +5,32 @@
 // collects the ids and class names that occur in the frame and sends the new ones to the
 // background worker, which injects only the selectors that can match. The first message
 // (sent at document start) also gets the site rules and the generic rules that need no id or
-// class. Later DOM changes are batched: at most one message per BATCH_MS.
+// class. After that, at most one message is sent per BATCH_MS:
+// - while the document is loading, each tick reads the elements parsed since the last tick
+//   from a live collection (the parser adds elements in document order). A MutationObserver
+//   here would create a record for every parsed node, which measurably delays the load
+//   event (see tests/perf/compare.mjs);
+// - at the first tick after DOMContentLoaded, a MutationObserver takes over (added nodes, id
+//   and class changes) and one full scan picks up anything scripts inserted or changed
+//   elsewhere while the page loaded. Doing this in the tick rather than in the
+//   DOMContentLoaded handler keeps it out of the way of the page's own handlers and its load
+//   event. Observer records are processed at the next tick, not in the observer callback.
 (() => {
   const BATCH_MS = 100;
+  const ID_OR_CLASS = '[id],[class]';
   const seenIds = new Set();
   const seenClasses = new Set();
+  const parsed = document.getElementsByTagName('*');
   let ids = [];
   let classes = [];
+  let records = [];
   let first = true;
+  let loading = document.readyState === 'loading';
+  let catchUp = false;
+  let stopped = false;
+  let cursor = 0;
   let timer = 0;
-  let lastSent = -Infinity;
-  let observer;
+  let lastTick = -Infinity;
 
   function note(element) {
     const id = element.id;
@@ -39,39 +54,18 @@
 
   function scan(root) {
     note(root);
-    for (const element of root.querySelectorAll('[id],[class]')) note(element);
+    if (root.firstElementChild === null) return;
+    for (const element of root.querySelectorAll(ID_OR_CLASS)) note(element);
   }
 
-  function send() {
-    timer = 0;
-    if (!first && ids.length === 0 && classes.length === 0) return;
-    const message = { type: 'cosmetic', first, ids, classes };
-    first = false;
-    ids = [];
-    classes = [];
-    lastSent = performance.now();
-    chrome.runtime.sendMessage(message).then(
-      reply => {
-        if (reply?.active === false) stop();
-      },
-      () => stop(),
-    );
-  }
-
-  function schedule() {
-    if (timer || !observer) return;
-    timer = setTimeout(send, Math.max(0, lastSent + BATCH_MS - performance.now()));
-  }
-
-  function stop() {
-    observer?.disconnect();
-    observer = undefined;
-    clearTimeout(timer);
-    timer = 0;
-  }
-
-  observer = new MutationObserver(records => {
-    for (const record of records) {
+  function collect() {
+    if (loading) {
+      for (; cursor < parsed.length; cursor++) note(parsed[cursor]);
+      return;
+    }
+    const batch = records.concat(observer.takeRecords());
+    records = [];
+    for (const record of batch) {
       if (record.type === 'attributes') {
         note(record.target);
       } else {
@@ -80,9 +74,63 @@
         }
       }
     }
-    if (ids.length > 0 || classes.length > 0) schedule();
+  }
+
+  function send() {
+    const message = { type: 'cosmetic', first, ids, classes };
+    first = false;
+    ids = [];
+    classes = [];
+    chrome.runtime.sendMessage(message).then(
+      reply => {
+        if (reply?.active === false) stop();
+      },
+      () => stop(),
+    );
+  }
+
+  function tick() {
+    clearTimeout(timer);
+    timer = 0;
+    lastTick = performance.now();
+    if (catchUp) {
+      catchUp = false;
+      observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'class'] });
+      if (document.documentElement) scan(document.documentElement);
+    }
+    collect();
+    if (first || ids.length > 0 || classes.length > 0) send();
+    if (loading) schedule();
+  }
+
+  function schedule() {
+    if (timer || stopped) return;
+    timer = setTimeout(tick, Math.max(0, lastTick + BATCH_MS - performance.now()));
+  }
+
+  function stop() {
+    stopped = true;
+    observer.disconnect();
+    records = [];
+    clearTimeout(timer);
+    timer = 0;
+  }
+
+  const observer = new MutationObserver(batch => {
+    for (const record of batch) records.push(record);
+    schedule();
   });
-  observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'class'] });
-  if (document.documentElement) scan(document.documentElement);
-  send();
+
+  function loaded() {
+    loading = false;
+    catchUp = true;
+    schedule();
+  }
+
+  if (loading) {
+    document.addEventListener('DOMContentLoaded', loaded, { once: true });
+  } else {
+    catchUp = true;
+  }
+  tick();
 })();

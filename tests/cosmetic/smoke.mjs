@@ -4,7 +4,8 @@
 // tests/fixtures/cosmetic/list.txt) through build.mjs --lists, then loads
 // tests/fixtures/cosmetic/page.html on several hosts and checks the computed display of every
 // element with a data-name attribute, in the page and in a cross-site frame:
-// - cosmetic.test: generic and site rules, exception, exclusion, rules added to the DOM later;
+// - cosmetic.test: generic and site rules, exception, exclusion, elements and classes added while
+//   the page loads and after it loaded;
 // - generic.test ($generichide) and elem.test ($elemhide);
 // - cosmetic.test paused from the popup, then resumed;
 // - the list switched off and on in the options page (element hiding and network rule).
@@ -18,7 +19,7 @@ import {copyFile, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
-import {promisify} from 'node:util';
+import {isDeepStrictEqual, promisify} from 'node:util';
 import {checkBudget, loadEnabledSites} from '../../scripts/check-budget.mjs';
 import {BLOCKED_HOSTS} from '../perf/lib.mjs';
 import {createController} from '../pause/smoke.mjs';
@@ -30,7 +31,8 @@ const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA
 const FIXTURE_RULESET = 'fixture_hide';
 
 const PAGE_NAMES = ['class', 'id', 'attribute', 'complex', 'complex-outside', 'lookalike', 'exception', 'exclusion',
-  'site', 'site-first', 'site-second', 'site-only', 'procedural', 'content', 'class-change', 'inserted'];
+  'site', 'site-first', 'site-second', 'site-only', 'procedural', 'content', 'inserted-early', 'class-change',
+  'class-change-early', 'inserted'];
 const FRAME_NAMES = ['frame-class', 'frame-exception', 'frame-content'];
 
 /** Expected states: every name visible except those listed. */
@@ -43,7 +45,7 @@ const NOTHING_HIDDEN = {page: expect(PAGE_NAMES, []), frame: expect(FRAME_NAMES,
 const SCENARIOS = {
   'cosmetic.test': {
     page: expect(PAGE_NAMES, ['class', 'id', 'attribute', 'complex', 'site', 'site-first', 'site-second',
-      'class-change', 'inserted']),
+      'inserted-early', 'class-change', 'class-change-early', 'inserted']),
     frame: FRAME_HIDES,
   },
   // $generichide: only the site rule for generic.test; the frame is another site.
@@ -120,7 +122,7 @@ async function check(ctl, server, host, expected, label) {
     await ctl.evaluate("window.frameStates = null; frames[0].postMessage('report', '*')");
     await ctl.waitFor('window.frameStates !== null');
     actual = {page: await ctl.evaluate('window.states()'), frame: await ctl.evaluate('window.frameStates')};
-    if (JSON.stringify(actual) === JSON.stringify(expected)) break;
+    if (isDeepStrictEqual(actual, expected)) break;
   }
   assert.deepEqual(actual, expected, label);
   console.log('PASS', label);

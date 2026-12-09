@@ -7,7 +7,9 @@
 ###qp-ad-top
 ##[data-qp-ad]
 ##div.qp-feed > .qp-sponsored
-! Added to the page later, by insertion and by a class change.
+! Added to the page while it loads and after it loaded, by insertion and by a class change.
+##.qp-early-ad
+##.qp-early-changed
 ##.qp-late-ad
 ##.qp-changed-ad
 ! Exception and exclusion for the fixture site.

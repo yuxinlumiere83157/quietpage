@@ -17,6 +17,16 @@
 <div data-name="procedural" class="qp-procedural">Ad (procedural rule, not compiled)</div>
 <div data-name="content">ordinary content</div>
 <div data-name="class-change" class="qp-plain">class changed later</div>
+<div data-name="class-change-early" class="qp-plain">class changed while the page loads</div>
+<script>
+  // While the page is loading: an element inserted before the parsed ones, and a class change.
+  const early = document.createElement('div');
+  early.dataset.name = 'inserted-early';
+  early.className = 'qp-early-ad';
+  early.textContent = 'inserted while the page loads';
+  document.body.prepend(early);
+  document.querySelector('[data-name=class-change-early]').className = 'qp-early-changed';
+</script>
 <img data-name="network" alt="">
 <iframe title="frame"></iframe>
 <script>
