@@ -1,6 +1,7 @@
 // Checks that the numbers quoted in README.md, README.zh-CN.md and CHANGELOG.md match the
 // current build: per-list rule and domain counts from dist/<ruleset>.json and
-// target/compile-reports/<ruleset>.json, the pinned list versions from lists.lock.json and the
+// target/compile-reports/<ruleset>.json, element hiding counts from dist/cosmetic/<ruleset>.json,
+// the pinned list versions from lists.lock.json and the
 // version in package.json. A pull request that refreshes the block lists has to update all
 // three files in the same change.
 //
@@ -37,6 +38,30 @@ export function countsFromBuild(rules, report) {
   };
 }
 
+/**
+ * Element hiding figures of one list from its data file (dist/cosmetic/<ruleset>.json), checked
+ * against the compile report. `null` for a list without element hiding rules.
+ */
+export function cosmeticCountsFromBuild(data, report) {
+  const output = report.cosmetic?.output;
+  if (!data) {
+    if (output && output.genericSelectors + output.siteSelectors > 0) {
+      throw new Error('element hiding data missing for a list with element hiding rules; rebuild with `pnpm run build`');
+    }
+    return null;
+  }
+  const sizes = map => Object.values(map).reduce((sum, list) => sum + list.length, 0);
+  const counts = {
+    genericSelectors: sizes(data.generic.ids) + sizes(data.generic.classes) + data.generic.other.length,
+    siteSelectors: Object.values(data.sites).reduce((sum, rules) => sum + (rules.hide?.length ?? 0), 0),
+    sites: Object.keys(data.sites).length,
+  };
+  if (!output || Object.entries(counts).some(([key, value]) => output[key] !== value)) {
+    throw new Error('compile report does not match the element hiding data; rebuild with `pnpm run build`');
+  }
+  return counts;
+}
+
 /** Sum of the rule counts of all lists. */
 export function totalRules(lists) {
   return lists.reduce((sum, list) => sum + list.counts.total, 0);
@@ -55,11 +80,17 @@ export function expectedPhrases(lists, pins) {
     const c = list.counts;
     return `| ${list.name} | ${list.defaultEnabled ? on : off} | ${[c.total, c.wholeDomainHosts, c.typedRules, c.pathRules, c.allowRules].map(fmt).join(' | ')} |`;
   };
+  // Element hiding table: lists with element hiding rules only.
+  const cosmeticRows = lists.filter(list => list.cosmetic).map(list => {
+    const c = list.cosmetic;
+    return `| ${list.name} | ${[c.genericSelectors, c.siteSelectors, c.sites].map(fmt).join(' | ')} |`;
+  });
   return {
     'README.md': [
       `${all} static rules in ${lists.length} lists`,
       ...(someOff ? [`${onByDefault} of them in the lists that are on by default`] : []),
       ...lists.map(list => row(list, 'on', 'off')),
+      ...cosmeticRows,
       `(version ${pins.version})`,
       ...pins.phrases,
     ],
@@ -67,6 +98,7 @@ export function expectedPhrases(lists, pins) {
       `${lists.length} 个列表共 ${all} 条静态规则`,
       ...(someOff ? [`默认开启的列表共 ${onByDefault} 条`] : []),
       ...lists.map(list => row(list, '开启', '关闭')),
+      ...cosmeticRows,
       `（${pins.version}）`,
       ...pins.phrases,
     ],
@@ -121,7 +153,17 @@ export async function countsForLock(lock, repoRoot) {
     } catch (error) {
       throw new Error(`build output for ${list.name} missing, run \`pnpm run build\` first (${error.message})`);
     }
-    lists.push({ id: list.id, name: list.name, ruleset, defaultEnabled: list.defaultEnabled, rules, report, counts: countsFromBuild(rules, report) });
+    let cosmeticData = null;
+    try {
+      cosmeticData = JSON.parse(await readFile(resolve(repoRoot, 'dist', 'cosmetic', ruleset + '.json'), 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    lists.push({
+      id: list.id, name: list.name, ruleset, defaultEnabled: list.defaultEnabled, rules, report,
+      counts: countsFromBuild(rules, report),
+      cosmetic: cosmeticCountsFromBuild(cosmeticData, report),
+    });
   }
   return lists;
 }

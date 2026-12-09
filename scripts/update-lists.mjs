@@ -184,6 +184,16 @@ export function formatSummary({ oldLock, newLock, changed, before, after, except
     lines.push(`| ${list.name} | ${['total', 'wholeDomainHosts', 'typedRules', 'pathRules', 'allowRules'].map(key => change(b[key], a[key])).join(' | ')} |`);
   }
   lines.push(`| All lists | ${change(totalRules(before.lists), totalRules(after.lists))} | | | | |`);
+  const withCosmetic = after.lists.filter(list => list.cosmetic || before.lists.find(entry => entry.id === list.id)?.cosmetic);
+  if (withCosmetic.length > 0) {
+    lines.push('', '### Element hiding', '', '| List | Generic selectors | Site selectors | Sites |', '|---|---|---|---|');
+    const none = { genericSelectors: 0, siteSelectors: 0, sites: 0 };
+    for (const list of withCosmetic) {
+      const a = list.cosmetic ?? none;
+      const b = before.lists.find(entry => entry.id === list.id)?.cosmetic ?? none;
+      lines.push(`| ${list.name} | ${['genericSelectors', 'siteSelectors', 'sites'].map(key => change(b[key], a[key])).join(' | ')} |`);
+    }
+  }
   lines.push('', '### Sources', '', '| Source | Kept before | Kept after | Skipped before | Skipped after |', '|---|---|---|---|---|');
   const beforeSources = before.lists.flatMap(list => list.report.sources);
   for (const source of after.lists.flatMap(list => list.report.sources)) {

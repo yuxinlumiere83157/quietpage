@@ -158,7 +158,8 @@ describe('update-lists', () => {
       ] },
       after: { lists: [
         { id: 'one', name: 'One', counts, report: { sources: [{ name: 'one.txt', kept: 10, skippedTotal: 0 }] } },
-        { id: 'two', name: 'Two', counts: { ...counts, total: 12, wholeDomainHosts: 1100 }, report: { sources: [{ name: 'two.txt', kept: 95, skippedTotal: 4 }] } },
+        { id: 'two', name: 'Two', counts: { ...counts, total: 12, wholeDomainHosts: 1100 }, report: { sources: [{ name: 'two.txt', kept: 95, skippedTotal: 4 }] },
+          cosmetic: { genericSelectors: 120, siteSelectors: 30, sites: 9 } },
       ] },
       exceptions: [
         { initiatorDomain: 'site.test', requestDomain: 'img.cdn.test', list: 'Two', allowRuleId: 3, blockRuleId: 1 },
@@ -172,6 +173,7 @@ describe('update-lists', () => {
     assert.match(summary, /\| Two \| 10 → 12 \(\+2\) \| 1,000 → 1,100 \(\+100\) \| 1 \| 3 \| 1 \|/);
     assert.match(summary, /\| All lists \| 20 → 22 \(\+2\) \|/);
     assert.match(summary, /\| two\.txt \| 90 \| 95 \| 5 \| 4 \|/);
+    assert.match(summary, /### Element hiding\n\n\| List \| Generic selectors \| Site selectors \| Sites \|\n\|---\|---\|---\|---\|\n\| Two \| 0 → 120 \(\+120\) \| 0 → 30 \(\+30\) \| 0 → 9 \(\+9\) \|\n\n/);
     assert.match(summary, /`img\.cdn\.test` on `site\.test`: still needed: Two blocks it with rule 1 and allows it with rule 3\./);
     assert.match(summary, /`gone\.test` on `site\.test`: no list blocks it any more/);
     assert.match(summary, /Version: 0\.1\.0 → 0\.1\.1\./);

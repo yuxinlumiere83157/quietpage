@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkDocs, countsFromBuild, expectedPhrases, pinsFromLock, totalRules } from './check-docs-counts.mjs';
+import { checkDocs, cosmeticCountsFromBuild, countsFromBuild, expectedPhrases, pinsFromLock, totalRules } from './check-docs-counts.mjs';
 
 const block = condition => ({ action: { type: 'block' }, condition });
 const rules = [
@@ -116,5 +116,31 @@ describe('check-docs-counts', () => {
     const lists = listsWith(countsFromBuild(rules, report));
     const problems = checkDocs(docsFor(lists), lists, pinsFromLock(lock, '0.2.1'));
     assert.deepEqual(problems, ['README.md: expected "(version 0.2.1)"', 'README.zh-CN.md: expected "（0.2.1）"']);
+  });
+  describe('element hiding', () => {
+    const data = {
+      generic: { ids: { a: ['#a'] }, classes: { b: ['.b', 'div > .b'] }, other: ['[x]'] },
+      sites: { 'one.test': { hide: ['.p', '.q'] }, 'two.test': { allow: ['.b'] } },
+      genericHide: [],
+      elemHide: [],
+    };
+    const cosmeticReport = { ...report, cosmetic: { output: { genericSelectors: 4, siteSelectors: 2, sites: 2 } } };
+
+    it('counts selectors and sites and checks them against the report', () => {
+      assert.deepEqual(cosmeticCountsFromBuild(data, cosmeticReport), { genericSelectors: 4, siteSelectors: 2, sites: 2 });
+      assert.equal(cosmeticCountsFromBuild(null, report), null, 'no element hiding');
+      assert.throws(() => cosmeticCountsFromBuild(data, report), /does not match/);
+      assert.throws(() => cosmeticCountsFromBuild(null, cosmeticReport), /data missing/);
+    });
+
+    it('adds a table row per list with element hiding rules', () => {
+      const lists = listsWith(countsFromBuild(rules, report));
+      lists[0].cosmetic = { genericSelectors: 13632, siteSelectors: 16660, sites: 8236 };
+      const phrases = expectedPhrases(lists, pins);
+      for (const file of ['README.md', 'README.zh-CN.md']) {
+        assert.ok(phrases[file].includes('| One | 13,632 | 16,660 | 8,236 |'), file);
+        assert.equal(phrases[file].filter(phrase => phrase.startsWith('| Two |')).length, 1, 'no element hiding row for Two');
+      }
+    });
   });
 });
