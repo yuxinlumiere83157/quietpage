@@ -13,6 +13,7 @@ import {
   EASYLIST_COMMIT,
   EASYLIST_LIVE_URL,
   EASYLIST_PARTS,
+  LISTS_LOCK,
   deliverFilesSafely,
   main,
   restoreDomains,
@@ -605,11 +606,17 @@ describe('restore-domains atomic delivery', () => {
     assert.deepEqual((await readdir(outDir)).sort(), ['domains.txt', 'easylist.txt']);
   });
 
-  it('preserves pinned upstream constants and default restoreDomains behavior', () => {
-    assert.equal(ANTI_AD.sha256, 'd8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878');
+  it('takes the pinned upstream versions from lists.lock.json', () => {
+    const antiAd = LISTS_LOCK.lists.find((list) => list.id === 'anti-ad');
+    const easyList = LISTS_LOCK.lists.find((list) => list.id === 'easylist');
+    assert.equal(
+      ANTI_AD.url,
+      `https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/${antiAd.commit}/anti-ad-domains.txt`,
+    );
+    assert.equal(ANTI_AD.sha256, antiAd.files[0].sha256);
     assert.equal(EASYLIST_LIVE_URL, 'https://easylist.to/easylist/easylist.txt');
-    assert.equal(EASYLIST_COMMIT, 'ac87e309989b4208be82475803f0d5fbb4fd4e98');
-    assert.equal(EASYLIST_PARTS.length, 8);
+    assert.equal(EASYLIST_COMMIT, easyList.commit);
+    assert.deepEqual(EASYLIST_PARTS.map(([path, sha256]) => ({ path, sha256 })), easyList.files);
     assert.equal(typeof restoreDomains, 'function');
   });
 });

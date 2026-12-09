@@ -74,4 +74,4 @@ The background service worker runs the same synchronisation on install, on brows
 - Unix mode 0644;
 - DEFLATE level 9.
 
-It reads the ZIP back to verify it before replacing any previous package. `scripts/check-reproducible.mjs` builds twice from scratch and requires identical bytes. The pinned upstream lists are restored and SHA-256 verified by `scripts/restore-domains.mjs`.
+It reads the ZIP back to verify it before replacing any previous package. `scripts/check-reproducible.mjs` builds twice from scratch and requires identical bytes. The upstream lists are pinned by commit and per-file SHA-256 in `lists.lock.json`; `scripts/restore-domains.mjs` downloads and verifies them.

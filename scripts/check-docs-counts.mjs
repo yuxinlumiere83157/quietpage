@@ -1,14 +1,14 @@
 // Checks that the numbers quoted in README.md, README.zh-CN.md and CHANGELOG.md match the
 // current build: rule and domain counts from dist/anti_ad.json and target/compile-report.json,
-// and the pinned list versions from scripts/restore-domains.mjs. A pull request that refreshes
-// the block lists has to update all three files in the same change.
+// the pinned list versions from lists.lock.json and the version in package.json. A pull request
+// that refreshes the block lists has to update all three files in the same change.
 //
 // Usage: node scripts/check-docs-counts.mjs   (after `pnpm run build`)
 // Exit codes: 0 all numbers match, 1 mismatch or missing build output.
 import { readFile, realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ANTI_AD, EASYLIST_COMMIT } from './restore-domains.mjs';
+import { readLock } from './lists-lock.mjs';
 
 const fmt = n => n.toLocaleString('en-US');
 
@@ -39,7 +39,7 @@ export function countsFromBuild(rules, report) {
 /** Returns the phrases each document must contain for the given counts and pins. */
 export function expectedPhrases(counts, pins) {
   const c = Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, fmt(value)]));
-  const pinPhrases = [pins.antiAdCommit, pins.antiAdSha256, pins.easyListCommit];
+  const pinPhrases = pins.phrases;
   return {
     'README.md': [
       `${c.total} static rules`,
@@ -47,6 +47,7 @@ export function expectedPhrases(counts, pins) {
       `${c.typedRules} rules restricted to resource types, for ${c.typedHosts} EasyList hosts`,
       `${c.pathRules} EasyList host-and-path rules`,
       `${c.allowRules} narrowly scoped allow rules`,
+      `(version ${pins.version})`,
       ...pinPhrases,
     ],
     'README.zh-CN.md': [
@@ -55,6 +56,7 @@ export function expectedPhrases(counts, pins) {
       `${c.typedRules} 条限定资源类型的规则，涉及 ${c.typedHosts} 个 EasyList 主机`,
       `${c.pathRules} 条 EasyList 主机加路径规则`,
       `${c.allowRules} 条范围很窄的放行规则`,
+      `（${pins.version}）`,
       ...pinPhrases,
     ],
   };
@@ -80,10 +82,17 @@ export function checkDocs(docs, counts, pins) {
   return problems;
 }
 
-export function pinsFromRestoreScript() {
-  const antiAdCommit = ANTI_AD.url.match(/\/([0-9a-f]{40})\//)?.[1];
-  if (!antiAdCommit) throw new Error('cannot read the anti-AD commit from ANTI_AD.url');
-  return { antiAdCommit, antiAdSha256: ANTI_AD.sha256, easyListCommit: EASYLIST_COMMIT };
+/**
+ * Values both READMEs must quote: the package version, the pinned commit of every list in
+ * lists.lock.json and, for lists taken from a single file, that file's SHA-256.
+ */
+export function pinsFromLock(lock, version) {
+  const phrases = [];
+  for (const list of lock.lists) {
+    phrases.push(list.commit);
+    if (list.files.length === 1) phrases.push(list.files[0].sha256);
+  }
+  return { version, phrases };
 }
 
 async function main() {
@@ -108,7 +117,8 @@ async function main() {
   const docs = Object.fromEntries(await Promise.all(
     ['README.md', 'README.zh-CN.md', 'CHANGELOG.md'].map(async file => [file, await read(file)]),
   ));
-  const problems = checkDocs(docs, counts, pinsFromRestoreScript());
+  const version = JSON.parse(await read('package.json')).version;
+  const problems = checkDocs(docs, counts, pinsFromLock(readLock(), version));
   if (problems.length > 0) {
     console.error('check-docs-counts: documents do not match the build:');
     for (const problem of problems) console.error(`  ${problem}`);

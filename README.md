@@ -76,6 +76,6 @@ The code in this repository is released under the [MIT License](LICENSE).
 The block lists are not included in the repository; they are downloaded at build time and keep their own licences:
 
 - **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `3c730d21fb1e88f810c6c481f34300bbd2e06891`, SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`.
-- **EasyList** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ac87e309989b4208be82475803f0d5fbb4fd4e98`; the eight list parts are verified by SHA-256 in [scripts/restore-domains.mjs](scripts/restore-domains.mjs).
+- **EasyList** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ac87e309989b4208be82475803f0d5fbb4fd4e98`; the SHA-256 of each of the eight list parts is pinned in [lists.lock.json](lists.lock.json).
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.

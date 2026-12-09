@@ -76,6 +76,6 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 拦截名单不包含在仓库中，而是在构建时下载，并保留各自的许可证：
 
 - **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `3c730d21fb1e88f810c6c481f34300bbd2e06891`，SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`。
-- **EasyList**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `ac87e309989b4208be82475803f0d5fbb4fd4e98`，八个名单分片在 [scripts/restore-domains.mjs](scripts/restore-domains.mjs) 中逐一校验 SHA-256。
+- **EasyList**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `ac87e309989b4208be82475803f0d5fbb4fd4e98`，八个名单分片的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 
 用这些名单构建出的规则文件属于其衍生作品；如果分发构建产物，请遵守上游许可证的条款。

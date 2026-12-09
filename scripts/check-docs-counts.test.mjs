@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkDocs, countsFromBuild, expectedPhrases } from './check-docs-counts.mjs';
+import { checkDocs, countsFromBuild, expectedPhrases, pinsFromLock } from './check-docs-counts.mjs';
 
 const block = condition => ({ action: { type: 'block' }, condition });
 const rules = [
@@ -11,7 +11,13 @@ const rules = [
   { action: { type: 'allow' }, condition: { requestDomains: ['h.test'], resourceTypes: ['image'] } },
 ];
 const report = { output: { rules: 5, typed: { rules: 1, kept: 2 }, path: { rules: 1 } } };
-const pins = { antiAdCommit: 'a'.repeat(40), antiAdSha256: 'b'.repeat(64), easyListCommit: 'c'.repeat(40) };
+const lock = {
+  lists: [
+    { id: 'one', commit: 'a'.repeat(40), files: [{ path: 'one.txt', sha256: 'b'.repeat(64) }] },
+    { id: 'two', commit: 'c'.repeat(40), files: [{ path: 'x.txt', sha256: 'e'.repeat(64) }, { path: 'y.txt', sha256: 'f'.repeat(64) }] },
+  ],
+};
+const pins = pinsFromLock(lock, '0.2.0');
 
 function docsFor(counts, changelog = `## [0.2.0]\n\n- Refreshed lists (${counts.total} rules).\n`) {
   const phrases = expectedPhrases(counts, pins);
@@ -69,8 +75,20 @@ describe('check-docs-counts', () => {
 
   it('requires the pinned list versions in both READMEs', () => {
     const counts = countsFromBuild(rules, report);
-    const problems = checkDocs(docsFor(counts), counts, { ...pins, easyListCommit: 'd'.repeat(40) });
+    const moved = structuredClone(lock);
+    moved.lists[1].commit = 'd'.repeat(40);
+    const problems = checkDocs(docsFor(counts), counts, pinsFromLock(moved, '0.2.0'));
     assert.equal(problems.length, 2);
     assert.ok(problems.every(p => p.includes('d'.repeat(40))));
+  });
+
+  it('quotes the commit of every list and the hash of single-file lists', () => {
+    assert.deepEqual(pins.phrases, ['a'.repeat(40), 'b'.repeat(64), 'c'.repeat(40)]);
+  });
+
+  it('requires the package version in both READMEs', () => {
+    const counts = countsFromBuild(rules, report);
+    const problems = checkDocs(docsFor(counts), counts, pinsFromLock(lock, '0.2.1'));
+    assert.deepEqual(problems, ['README.md: expected "(version 0.2.1)"', 'README.zh-CN.md: expected "（0.2.1）"']);
   });
 });
