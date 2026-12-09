@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title data-i18n="optionsTitle">Quietpage settings</title>
+<style>
+:root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif }
+body { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px }
+h1 { font-size: 22px; margin: 0 0 8px }
+h2 { font-size: 17px; margin: 28px 0 6px }
+.help { margin: 0 0 10px; opacity: .8 }
+.list { display: flex; gap: 10px; align-items: baseline; padding: 6px 0 }
+.list small { display: block; opacity: .75 }
+textarea { box-sizing: border-box; width: 100%; min-height: 220px; font: 13px/1.45 ui-monospace, monospace }
+button { font: inherit; padding: 5px 12px; cursor: pointer }
+ul { padding-left: 20px }
+#rule-errors { font-size: 13px }
+#paused li { display: flex; gap: 10px; align-items: center; padding: 2px 0 }
+#paused span { overflow-wrap: anywhere }
+[role=status] { min-height: 1.5em; margin: 6px 0 }
+</style></head><body>
+<h1 data-i18n="optionsTitle"></h1>
+
+<h2 data-i18n="listsHeading"></h2>
+<p class="help" data-i18n="listsHelp"></p>
+<div id="lists"></div>
+<p id="lists-status" role="status"></p>
+
+<h2 id="custom-heading" data-i18n="customHeading"></h2>
+<p class="help" data-i18n="customHelp"></p>
+<textarea id="custom" aria-labelledby="custom-heading" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="save-rules" type="button" data-i18n="saveRules"></button></p>
+<p id="rules-status" role="status"></p>
+<ul id="rule-errors"></ul>
+
+<h2 data-i18n="pausedHeading"></h2>
+<p class="help" data-i18n="pausedHelp"></p>
+<ul id="paused"></ul>
+<p id="paused-status" role="status"></p>
+
+<h2 data-i18n="backupHeading"></h2>
+<p class="help" data-i18n="backupHelp"></p>
+<p><button id="export" type="button" data-i18n="exportSettings"></button>
+<button id="import" type="button" data-i18n="importSettings"></button>
+<input hidden id="import-file" type="file" accept="application/json,.json"></p>
+<p id="backup-status" role="status"></p>
+<script type="module" src="options.js"></script></body></html>

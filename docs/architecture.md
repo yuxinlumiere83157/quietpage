@@ -1,27 +1,32 @@
 # Architecture
 
-Quietpage is a Manifest V3 extension with two independent parts:
+Quietpage is a Manifest V3 extension with three parts:
 
-- **Static network blocking.** One `declarativeNetRequest` ruleset (`anti_ad.json`), compiled at build time from pinned upstream lists.
+- **Static network blocking.** One `declarativeNetRequest` ruleset per block list (`anti_ad.json`, `easylist.json`, `easyprivacy.json`, `easylist_china.json`), compiled at build time from pinned upstream lists.
 - **Site rules.** Small per-site content scripts or stylesheets that hide promoted entries on a few sites. They are registered at runtime so that each site can be paused.
+- **Settings.** List switches, custom rules and paused sites, stored in `chrome.storage.local` and applied by the background worker, the popup and the options page.
 
 Everything is produced by `build.mjs`; the extension has no runtime dependencies and makes no network requests of its own.
 
 ```
-domains.txt, easylist.txt ──► domain-compiler (Rust) ──► dist/anti_ad.json
-rules/*.json ──► build.mjs ──► dist/<site>.js / <site>.css, manifest.json, pause-sync.js
-runtime/*, popup/*, background.js ─┘
+lists.lock.json ──► restore-domains.mjs ──► domains.txt, easylist.txt, easyprivacy.txt, easylistchina.txt
+each list file ──► domain-compiler (Rust) ──► dist/<ruleset>.json
+rules/*.json ──► build.mjs ──► dist/<site>.js / <site>.css, manifest.json, pause-sync.js, lists.js
+runtime/*, popup/*, options/*, locales/*, background.js ─┘
 ```
 
 ## Build
 
-`node build.mjs --mode prod --domains domains.txt --domains easylist.txt`:
+`node build.mjs --mode prod --lists lists.lock.json`:
 
 1. Validates every file in `rules/` (IDs, exact origins, JSON paths, CSS selectors) and generates one script per site with JSON or Shadow DOM rules, and one stylesheet per site with `hideSelectors`.
-2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) on the input lists and writes `anti_ad.json`. A compile report with per-source counts and skip reasons goes to `target/compile-report.json`.
-3. Writes `manifest.json` with `declarativeNetRequest`, `scripting`, `activeTab` and one exact host permission per site (`https://<host>/*`); `minimum_chrome_version` is 111.
+2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) once per list in the lock file and writes `<ruleset>.json`, where the ruleset ID is the list ID with `-` replaced by `_`. Each list's `defaultEnabled` becomes the ruleset's `enabled` flag in the manifest. A compile report per list, with per-source counts and skip reasons, goes to `target/compile-reports/<ruleset>.json`.
+3. Writes `lists.js` with the name, licence, homepage, default state, rule count and allow-rule IDs of each list, for the popup and the options page.
+4. Writes `manifest.json` with `declarativeNetRequest`, `storage`, `activeTab`, `scripting` and one exact host permission per site (`https://<host>/*`), the popup, the options page and `default_locale`; `minimum_chrome_version` is 111.
 
-`scripts/check-budget.mjs` then rejects builds with `<all_urls>`, static `content_scripts`, host permissions that do not match a site rule exactly, or files over their size budget (popup 8 KiB, background plus pause sync 8 KiB, each site file 16 KiB).
+`--domains <file>…` instead compiles the given files together into a single `anti_ad` ruleset; tests use it for small fixtures.
+
+`scripts/check-budget.mjs` then rejects builds with `<all_urls>`, static `content_scripts`, host permissions that do not match a site rule exactly, permissions beyond the list above, translations whose message keys differ between locales, or files over their size budget (popup 12 KiB, options page 16 KiB, background modules 32 KiB together, each site file 16 KiB).
 
 The `demo` mode adds a local demo site and registers site files statically; it is used by `pnpm run smoke`.
 
@@ -43,9 +48,44 @@ A Rust library with a thin CLI. Input lists are either plain host lists (anti-AD
   - Hosts already covered by a blocked parent domain are dropped.
   - Typed and path rules that a whole-domain rule already covers are dropped.
   - Hosts are grouped into rules of at most 500 sorted entries, so the output is deterministic and independent of input order.
-- **Priorities.** Blocks are priority 1. Scoped allow rules from `scoped-exceptions.json` are priority 2: third-party images from one domain on one site, for documented false positives. The per-site pause rule is priority 100.
+- **Priorities.** Blocks are priority 1. Scoped allow rules from `scoped-exceptions.json` are priority 2: third-party images from one domain on one site, for documented false positives. Custom `@@` rules are priority 3 and the per-site pause rule is priority 100 (see below).
 
 Serialization uses `serde` with fields declared in key order, so the JSON is byte-stable. The library has unit tests, doc tests, CLI tests and fixed-seed property tests.
+
+## Several lists
+
+Each list is compiled on its own, with no deduplication or exception sharing across lists:
+
+- A list can be switched off without changing what the others block. Removing hosts from one list because another list also blocks them would leave them unblocked once that other list is off.
+- `@@` exceptions apply within their own list, as they do in the compiler for a single list. An exception in EasyList therefore does not unblock a host that anti-AD lists. This keeps each list's behaviour the same as when it is used alone.
+- The entries in `scoped-exceptions.json` are passed to every list. An allow rule is only emitted in a list that blocks its request domain, so a list that does not block the host gets no allow rule.
+
+The cost is duplicated hosts: in the current build 111,324 distinct request domains appear in 168,024 rule entries. The static rule count (8,851 rules, at most 500 hosts per rule) stays well below Chrome's guaranteed limit of 30,000 enabled static rules per extension.
+
+## Settings
+
+`runtime/settings.js` keeps one versioned object under the `settings` key of `chrome.storage.local`:
+
+```json
+{ "version": 1, "lists": { "anti_ad": true, "easylist": true, "easyprivacy": true, "easylist_china": true },
+  "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^" }
+```
+
+- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999 and custom rules start at 10000. It then synchronises the site scripts.
+- **Changes.** The popup and the options page call `updateSettings()`, which applies the new settings first and stores them only if that worked. If applying fails, the previous settings are applied again and the error is shown. All of this runs under the `site-pause` Web Lock, which the background worker also uses.
+- **Background worker.** On install, update, browser start and worker start it loads and applies the stored settings. This matters on updates: Chrome resets enabled rulesets to the manifest defaults when an extension is updated or reloaded.
+- **Migration.** Version 0.1.0 stored nothing but the pause rules themselves. When no settings object exists yet, the paused origins are read from the existing dynamic pause rules, and lists get their defaults.
+- **Import and export.** The export is the settings object plus `format: "quietpage-settings"` and the extension version. Import checks the format and every field, drops unknown lists and fills in missing ones with their defaults.
+
+### Custom rules
+
+`runtime/custom-rules.js` converts the custom rules text into dynamic rules, accepting the same subset as the domain compiler and producing the same conditions (`tests/custom-rules.test.mjs` compares both on the same lines). Block rules are priority 1. `@@` rules become allow rules with priority 3, above the static scoped allows; `@@||host^` without options allows every request to the host. Unsupported lines are reported with their line number and a reason code, which the options page translates.
+
+### Popup
+
+The popup shows the pause state of the current origin, the number of blocked requests on the page and the matched rules, from `declarativeNetRequest.getMatchedRules({tabId})`. Opening the popup from the toolbar grants `activeTab` for that tab, which this call requires; no `declarativeNetRequestFeedback` permission is requested. Matches are labelled by list and rule ID, as a custom rule with its text, or as the pause rule; allow rules are not counted as blocked. The background worker turns on `displayActionCountAsBadgeText`, so the toolbar badge shows Chrome's own count. "Copy diagnostics" puts the page URL, extension and browser version, list switches, custom rule counts and matched rules on the clipboard.
+
+User interface strings are in `locales/<locale>/messages.json` (English and Simplified Chinese), copied to `_locales/` by the build and applied with `chrome.i18n` (`runtime/i18n.js`).
 
 ## Site rules at runtime
 
@@ -59,12 +99,12 @@ In production builds the site files are registered with `chrome.scripting.regist
 
 ## Pausing a site
 
-Clicking the toolbar icon opens the popup. It pauses or resumes the exact origin of the current tab (scheme, host and port):
+Clicking the toolbar icon opens the popup. It pauses or resumes the exact origin of the current tab (scheme, host and port) by adding it to or removing it from `pausedOrigins`. Applying the settings then:
 
-1. A dynamic DNR rule with priority 100, `allowAllRequests` and `resourceTypes: ["main_frame"]` lets the page and its frames bypass the static rules.
-2. `syncSiteScripts()` (`runtime/pause-sync.js`) derives `excludeMatches` for every registered site script from the current pause rules. It registers or updates the scripts so that a paused origin (for example `https://www.msn.com:443/*`) gets no site script. Other ports of the same host are unaffected.
+1. writes one dynamic DNR rule per paused origin, with priority 100, `allowAllRequests` and `resourceTypes: ["main_frame"]`, so the page and its frames bypass the static and custom rules;
+2. runs `syncSiteScripts()` (`runtime/pause-sync.js`), which derives `excludeMatches` for every registered site script from the pause rules. It registers or updates the scripts so that a paused origin (for example `https://www.msn.com:443/*`) gets no site script. Other ports of the same host are unaffected.
 
-The background service worker runs the same synchronisation on install, on browser start and when permissions change, under a Web Lock. Site scripts are therefore correct after an update or restart even if the popup is never opened. If the popup's script update fails, it reverts the DNR change and resynchronises from the actual rules.
+Because the background worker applies the settings on install, update and browser start, the pause rules and site scripts are correct after an update or restart even if the popup is never opened. If the script update fails, the previous settings are applied again.
 
 ## Packaging
 

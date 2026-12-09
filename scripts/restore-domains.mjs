@@ -27,8 +27,8 @@ export const EASYLIST_PARTS = Object.freeze(
 function printUsage(log = console.log) {
   log(`Usage: node scripts/restore-domains.mjs [options]
 
-Download and verify anti-AD and EasyList inputs before delivering domains.txt
-and easylist.txt together into the target directory.
+Download the block lists pinned in lists.lock.json, verify their SHA-256 and
+deliver them together into the target directory (domains.txt, easylist.txt, ...).
 
 Options:
   --live-easylist   Download live EasyList from ${EASYLIST_LIVE_URL}
@@ -82,7 +82,68 @@ function toBuffer(value, label) {
   throw new TypeError(`Expected Buffer, Uint8Array, or string for ${label}`);
 }
 
+/** Adblock Plus header and part markers for a list assembled from several files. */
+function assembleParts(title, source, commit, parts) {
+  return (
+    `[Adblock Plus 2.0]\n! Title: ${title}\n! Source: ${source}\n! Commit: ${commit}\n` +
+    parts.map(({ marker, bytes }) => `! *** ${marker} ***\n` + bytes.toString('utf8')).join('\n')
+  );
+}
+
+async function fetchVerified(fetchBytes, url, sha256, label) {
+  const bytes = toBuffer(await fetchBytes(url), label);
+  verifySha256(bytes, sha256, label);
+  return bytes;
+}
+
+async function fetchLiveEasyList(fetchBytes, url) {
+  const liveBytes = toBuffer(await fetchBytes(url), url);
+  if (!liveBytes.toString('utf8').startsWith('[Adblock Plus')) {
+    throw new Error('Unexpected EasyList header from ' + url);
+  }
+  return liveBytes;
+}
+
+/**
+ * Downloads every list pinned in `lock` (default: lists.lock.json). A list taken from one
+ * file is delivered byte for byte; a list taken from several files is assembled behind an
+ * Adblock Plus header. Lists are fetched in lock order, the files of one list in parallel.
+ */
+async function fetchLockedLists(options) {
+  const lock = options.lock ?? LISTS_LOCK;
+  const fetchBytes = options.fetchBytes ?? downloadBytes;
+  const files = [];
+  for (const list of lock.lists) {
+    let data;
+    if (options.liveEasyList && list.id === 'easylist') {
+      data = await fetchLiveEasyList(fetchBytes, list.source);
+    } else if (list.files.length === 1 && list.source === undefined) {
+      const [file] = list.files;
+      data = await fetchVerified(fetchBytes, rawFileUrl(list, file.path, options.rawBase), file.sha256, file.path);
+    } else {
+      const repoName = list.repository.split('/')[1];
+      const parts = await Promise.all(list.files.map(async (file) => ({
+        marker: `${repoName}:${file.path}`,
+        bytes: await fetchVerified(fetchBytes, rawFileUrl(list, file.path, options.rawBase), file.sha256, file.path),
+      })));
+      data = Buffer.from(assembleParts(list.name, list.source, list.commit, parts), 'utf8');
+    }
+    files.push({ fileName: list.output, data });
+  }
+  return { easyListLiveUrl: EASYLIST_LIVE_URL, files };
+}
+
+const LEGACY_OPTIONS = ['antiAd', 'easyListCommit', 'easyListParts', 'easyListBaseUrl', 'easyListLiveUrl'];
+
+/**
+ * Downloads and verifies the pinned lists. With any of the options `antiAd`, `easyListCommit`,
+ * `easyListParts`, `easyListBaseUrl` or `easyListLiveUrl` (used by the tests), only anti-AD
+ * and EasyList are fetched, from the given locations.
+ */
 export async function fetchAndVerifySnapshots(options = {}) {
+  if (!LEGACY_OPTIONS.some((key) => options[key] !== undefined)) {
+    return fetchLockedLists(options);
+  }
   const liveEasyList = Boolean(options.liveEasyList);
   const fetchBytes = options.fetchBytes ?? downloadBytes;
   const antiAd = options.antiAd ?? ANTI_AD;
@@ -92,30 +153,19 @@ export async function fetchAndVerifySnapshots(options = {}) {
   const easyListBaseUrl =
     options.easyListBaseUrl ?? `https://raw.githubusercontent.com/${EASYLIST_LIST.repository}/${easyListCommit}`;
 
-  const antiAdBytes = toBuffer(await fetchBytes(antiAd.url), 'anti-ad-domains.txt');
-  verifySha256(antiAdBytes, antiAd.sha256, 'anti-ad-domains.txt');
+  const antiAdBytes = await fetchVerified(fetchBytes, antiAd.url, antiAd.sha256, 'anti-ad-domains.txt');
 
   let easylistBytes;
   if (liveEasyList) {
-    const liveBytes = toBuffer(await fetchBytes(easyListLiveUrl), easyListLiveUrl);
-    const text = liveBytes.toString('utf8');
-    if (!text.startsWith('[Adblock Plus')) {
-      throw new Error('Unexpected EasyList header from ' + easyListLiveUrl);
-    }
-    easylistBytes = liveBytes;
+    easylistBytes = await fetchLiveEasyList(fetchBytes, easyListLiveUrl);
   } else {
     const parts = await Promise.all(
-      easyListParts.map(async ([relPath, sha256]) => {
-        const url = `${easyListBaseUrl}/${relPath}`;
-        const bytes = toBuffer(await fetchBytes(url), relPath);
-        verifySha256(bytes, sha256, relPath);
-        return `! *** easylist:${relPath} ***\n` + bytes.toString('utf8');
-      }),
+      easyListParts.map(async ([relPath, sha256]) => ({
+        marker: `easylist:${relPath}`,
+        bytes: await fetchVerified(fetchBytes, `${easyListBaseUrl}/${relPath}`, sha256, relPath),
+      })),
     );
-    const body =
-      `[Adblock Plus 2.0]\n! Title: EasyList\n! Source: ${easyListLiveUrl}\n! Commit: ${easyListCommit}\n` +
-      parts.join('\n');
-    easylistBytes = Buffer.from(body, 'utf8');
+    easylistBytes = Buffer.from(assembleParts('EasyList', easyListLiveUrl, easyListCommit, parts), 'utf8');
   }
 
   return {
@@ -360,6 +410,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     } else {
       log('Restored verified EasyList snapshot');
     }
+    const others = result.deliveredFiles.length - 2;
+    if (others > 0) log(`Restored ${others} further verified list snapshot${others === 1 ? '' : 's'}`);
     return { ok: true, result };
   } catch (err) {
     error(err instanceof Error ? err.message : String(err));

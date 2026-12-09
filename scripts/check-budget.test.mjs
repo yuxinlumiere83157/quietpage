@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -16,6 +16,7 @@ async function withTempDist(files, fn) {
   try {
     for (const [name, content] of Object.entries(files)) {
       const body = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+      await mkdir(dirname(resolve(dir, name)), { recursive: true });
       await writeFile(resolve(dir, name), body);
     }
     return await fn(dir);
@@ -33,6 +34,31 @@ const baseManifest = {
   declarative_net_request: {
     rule_resources: [{ id: 'anti_ad', enabled: true, path: 'anti_ad.json' }],
   },
+};
+
+/** Background worker modules, required with site scripts or the popup. */
+const runtimeFiles = {
+  'background.js': "import './settings.js';",
+  'pause-sync.js': 'export {};',
+  'settings.js': "import './pause-sync.js';",
+  'custom-rules.js': 'export {};',
+  'lists.js': 'export const LISTS = [];',
+};
+/** Popup, options page and translations. */
+const uiFiles = {
+  'popup.html': '<script type="module" src="popup.js"></script>',
+  'popup.js': '// popup',
+  'options.html': '<script type="module" src="options.js"></script>',
+  'options.js': '// options',
+  'i18n.js': 'export {};',
+  '_locales/en/messages.json': { actionTitle: { message: 'Quietpage' } },
+  '_locales/zh_CN/messages.json': { actionTitle: { message: 'Quietpage' } },
+};
+const uiManifest = {
+  default_locale: 'en',
+  action: { default_popup: 'popup.html', default_title: '__MSG_actionTitle__' },
+  options_ui: { page: 'options.html', open_in_tab: true },
+  background: { service_worker: 'background.js', type: 'module' },
 };
 
 const baseRules = [
@@ -107,16 +133,42 @@ describe('checkBudget', () => {
     );
   });
 
-  it('allows a bounded toolbar popup with activeTab and rejects missing or oversized assets', async () => {
-    const manifest = {...baseManifest, action: {default_popup: 'popup.html'},
-      permissions: [...baseManifest.permissions, 'activeTab']};
-    await withTempDist({'manifest.json': manifest, 'anti_ad.json': baseRules,
-      'popup.html': '<script src="popup.js"></script>'}, async dir => {
-      assert.equal((await checkBudget(dir)).ok, false);
+  it('allows the popup and options page with their runtime and rejects missing or oversized parts', async () => {
+    const manifest = { ...baseManifest, ...uiManifest, permissions: ['declarativeNetRequest', 'activeTab', 'storage'] };
+    await withTempDist({ 'manifest.json': manifest, 'anti_ad.json': baseRules, ...runtimeFiles, ...uiFiles }, async dir => {
+      const result = await checkBudget(dir);
+      assert.deepEqual(result.errors, []);
+      assert.equal(result.metrics.backgroundEntries, 1);
+
+      const failsWith = async (pattern) => {
+        const { ok, errors } = await checkBudget(dir);
+        assert.equal(ok, false);
+        assert.ok(errors.some(e => pattern.test(e)), errors.join('; '));
+      };
+      await writeFile(resolve(dir, 'popup.js'), ' '.repeat(12289));
+      await failsWith(/Popup exceeds 12 KiB/);
       await writeFile(resolve(dir, 'popup.js'), '// popup');
+      await writeFile(resolve(dir, 'options.js'), ' '.repeat(16385));
+      await failsWith(/Options page exceeds 16 KiB/);
+      await writeFile(resolve(dir, 'options.js'), '// options');
+      await rm(resolve(dir, 'i18n.js'));
+      await failsWith(/Missing popup or options file: i18n\.js/);
+      await writeFile(resolve(dir, 'i18n.js'), 'export {};');
+
+      await writeFile(resolve(dir, '_locales/zh_CN/messages.json'), '{}');
+      await failsWith(/Locale zh_CN does not have the same messages as en/);
+      await writeFile(resolve(dir, '_locales/zh_CN/messages.json'), JSON.stringify(uiFiles['_locales/en/messages.json']));
+      const write = value => writeFile(resolve(dir, 'manifest.json'), JSON.stringify(value));
+      await write({ ...manifest, description: '__MSG_missing__' });
+      await failsWith(/undefined message: missing/);
+      await write({ ...manifest, options_ui: { page: 'options.html' } });
+      await failsWith(/options_ui/);
+      await write({ ...manifest, permissions: ['declarativeNetRequest', 'activeTab'] });
+      await failsWith(/requires the storage permission/);
+      await write({ ...manifest, background: undefined });
+      await failsWith(/manifest\.background/);
+      await write(manifest);
       assert.equal((await checkBudget(dir)).ok, true);
-      await writeFile(resolve(dir, 'popup.js'), ' '.repeat(8193));
-      assert.equal((await checkBudget(dir)).ok, false);
     });
   });
 
@@ -229,10 +281,9 @@ describe('checkBudget', () => {
     ];
     const scriptedManifest = {
       ...baseManifest,
-      permissions: ['declarativeNetRequest', 'activeTab', 'scripting'],
+      ...uiManifest,
+      permissions: ['declarativeNetRequest', 'activeTab', 'storage', 'scripting'],
       host_permissions: ['https://beta.example/*', 'https://alpha.example/*'],
-      background: { service_worker: 'background.js', type: 'module' },
-      action: { default_popup: 'popup.html' },
       declarative_net_request: {
         rule_resources: [
           { id: 'anti_ad', enabled: true, path: 'anti_ad.json' },
@@ -248,10 +299,8 @@ describe('checkBudget', () => {
         'anti_ad.json': baseRules,
         'alpha.json': alphaRules,
         'gamma.json': gammaRules,
-        'popup.html': '<script src="popup.js"></script>',
-        'popup.js': '// popup',
-        'background.js': "import './pause-sync.js';",
-        'pause-sync.js': 'export const sync = () => {};',
+        ...runtimeFiles,
+        ...uiFiles,
         'alpha.js': '// alpha reader',
         'alpha.css': '.ad { display: none !important; }\n',
         'beta.css': '.promo { display: none !important; }\n',
@@ -260,10 +309,10 @@ describe('checkBudget', () => {
         const result = await checkBudget(dir, { sites: multiSites });
         assert.equal(result.ok, true);
         assert.deepEqual(result.errors, []);
-        assert.equal(result.metrics.files, 11);
+        assert.equal(result.metrics.files, 19);
         assert.equal(result.metrics.rules, 4);
         assert.equal(result.metrics.requestDomains, 5);
-        assert.equal(result.metrics.jsFiles, 4);
+        assert.equal(result.metrics.jsFiles, 9);
         assert.equal(result.metrics.cssFiles, 2);
         assert.equal(result.metrics.backgroundEntries, 1);
 
@@ -356,13 +405,13 @@ describe('checkBudget', () => {
     );
   });
 
-  it('enforces 8 KiB background budget, 16 KiB per-site asset budget, and exact background shape', async () => {
+  it('enforces 32 KiB background budget, 16 KiB per-site asset budget, and exact background shape', async () => {
     const sites = [
       { id: 'alpha', origin: 'https://alpha.example', hasJs: true, hasCss: true, hasDnr: false },
     ];
     const manifest = {
       ...baseManifest,
-      permissions: ['declarativeNetRequest', 'scripting'],
+      permissions: ['declarativeNetRequest', 'storage', 'scripting'],
       host_permissions: ['https://alpha.example/*'],
       background: { service_worker: 'background.js', type: 'module' },
     };
@@ -371,8 +420,11 @@ describe('checkBudget', () => {
       {
         'manifest.json': manifest,
         'anti_ad.json': baseRules,
-        'background.js': 'a'.repeat(4096),
+        'background.js': 'a'.repeat(8192),
         'pause-sync.js': 'b'.repeat(4096),
+        'settings.js': 'e'.repeat(8192),
+        'custom-rules.js': 'f'.repeat(8192),
+        'lists.js': 'g'.repeat(4096),
         'alpha.js': 'c'.repeat(16384),
         'alpha.css': 'd'.repeat(16384),
       },
@@ -380,11 +432,11 @@ describe('checkBudget', () => {
         // Exact boundary passes
         assert.equal((await checkBudget(dir, { sites })).ok, true);
 
-        // background.js + pause-sync.js > 8 KiB fails
+        // All background modules together > 32 KiB fails
         await writeFile(resolve(dir, 'pause-sync.js'), 'b'.repeat(4097));
         let res = await checkBudget(dir, { sites });
         assert.equal(res.ok, false);
-        assert.ok(res.errors.some((e) => e.includes('8 KiB')));
+        assert.ok(res.errors.some((e) => e.includes('32 KiB')));
         await writeFile(resolve(dir, 'pause-sync.js'), 'b'.repeat(4096));
 
         // Site .js > 16 KiB fails
@@ -459,7 +511,7 @@ describe('checkBudget', () => {
       // 1) Both news and blog enabled (demo ignored automatically)
       const fullManifest = {
         ...baseManifest,
-        permissions: ['declarativeNetRequest', 'scripting'],
+        permissions: ['declarativeNetRequest', 'storage', 'scripting'],
         host_permissions: ['https://news.example/*', 'https://blog.example/*'],
         background: { service_worker: 'background.js', type: 'module' },
         declarative_net_request: {
@@ -480,8 +532,7 @@ describe('checkBudget', () => {
               condition: { domainType: 'thirdParty', requestDomains: ['ads.news.example'] },
             },
           ],
-          'background.js': "import './pause-sync.js';",
-          'pause-sync.js': 'export {};',
+          ...runtimeFiles,
           'news.js': '// news cleaner',
           'news.css': '.sponsored-card { display: none !important; }\n',
           'blog.css': '.promo-banner { display: none !important; }\n',
@@ -493,8 +544,8 @@ describe('checkBudget', () => {
             '--rules-dir',
             rulesDir,
           ]);
-          assert.match(stdout, /files: 8/);
-          assert.match(stdout, /js: 3, css: 2, background: 1/);
+          assert.match(stdout, /files: 11/);
+          assert.match(stdout, /js: 6, css: 2, background: 1/);
 
           // Disabling news makes news.js / news host_permission unexpected -> fails
           await assert.rejects(

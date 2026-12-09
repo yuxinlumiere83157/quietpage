@@ -38,11 +38,15 @@ pnpm run smoke                              # demo build: DNR list rules, path r
 pnpm run smoke:pause                        # per-site pause, port isolation, restart, resume
 node tests/pause/smoke.mjs --partial-failure
 pnpm run smoke:msn                          # MSN script registration with pause/resume
+pnpm run smoke:settings                     # options page and popup
+pnpm run smoke:upgrade                      # in-place upgrade from v0.1.0
 ```
 
 - `smoke` checks that a request to a listed domain and a request matching an EasyList path rule are blocked, and that a control request on the same host is sent.
 - `smoke:pause` installs the production build and waits until the static ruleset is active before its first assertion: `getEnabledRulesets()` must report `anti_ad`, and a local probe request must be blocked. It then pauses a site through the real popup and checks that the main frame and subframes of that exact origin are allowed, while other ports and hosts stay filtered.
 - `--partial-failure` makes site-script registration fail part way through a pause and a resume. It checks that rules and script exclusions end up consistent and that a retry from the popup succeeds.
+- `smoke:settings` drives the options page and the popup of the production build: a custom block rule and a custom `@@` exception over a list rule take effect on a local page, an unsupported line is reported with its line number, the popup shows one blocked request, the two matched custom rules and the toolbar badge count, and the copied diagnostics contain the expected lines. It then pauses the site from the popup, removes it from the options page, switches a list off and imports a settings file (a malformed file is rejected without changes). Reading matched rules needs `activeTab` from a toolbar click, which headless Chrome cannot produce, so this test loads a copy of the build with the `declarativeNetRequestFeedback` permission added; the popup code is unchanged.
+- `smoke:upgrade` builds the `v0.1.0` tag from `git archive`, installs it, pauses a site with the 0.1.0 popup, replaces the files in the same folder with the current `dist/` and loads the folder again, as an update does. The paused site must still be paused (migrated into the settings store), other hosts filtered, and the default lists enabled. A list switched off in the options page must stay off after a further reload, although Chrome resets rulesets to the manifest defaults. Requires the `v0.1.0` tag locally and the restored `domains.txt` and `easylist.txt`.
 
 ## Site replays
 

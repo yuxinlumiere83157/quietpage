@@ -1,14 +1,15 @@
 // Checks that the numbers quoted in README.md, README.zh-CN.md and CHANGELOG.md match the
-// current build: rule and domain counts from dist/anti_ad.json and target/compile-report.json,
-// the pinned list versions from lists.lock.json and the version in package.json. A pull request
-// that refreshes the block lists has to update all three files in the same change.
+// current build: per-list rule and domain counts from dist/<ruleset>.json and
+// target/compile-reports/<ruleset>.json, the pinned list versions from lists.lock.json and the
+// version in package.json. A pull request that refreshes the block lists has to update all
+// three files in the same change.
 //
 // Usage: node scripts/check-docs-counts.mjs   (after `pnpm run build`)
 // Exit codes: 0 all numbers match, 1 mismatch or missing build output.
 import { readFile, realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readLock } from './lists-lock.mjs';
+import { readLock, rulesetId } from './lists-lock.mjs';
 
 const fmt = n => n.toLocaleString('en-US');
 
@@ -23,7 +24,7 @@ export function countsFromBuild(rules, report) {
   const typedRules = report.output.typed.rules;
   const typedHosts = report.output.typed.kept;
   if (report.output.rules !== rules.length || report.output.path.rules !== pathRules) {
-    throw new Error('compile report does not match anti_ad.json; rebuild with `pnpm run build`');
+    throw new Error('compile report does not match the built ruleset; rebuild with `pnpm run build`');
   }
   return {
     total: rules.length,
@@ -36,28 +37,38 @@ export function countsFromBuild(rules, report) {
   };
 }
 
-/** Returns the phrases each document must contain for the given counts and pins. */
-export function expectedPhrases(counts, pins) {
-  const c = Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, fmt(value)]));
-  const pinPhrases = pins.phrases;
+/** Sum of the rule counts of all lists. */
+export function totalRules(lists) {
+  return lists.reduce((sum, list) => sum + list.counts.total, 0);
+}
+
+/**
+ * Returns the phrases each document must contain. `lists` are `{name, defaultEnabled, counts}`
+ * in lock order; each becomes one row of the block list table in both READMEs.
+ */
+export function expectedPhrases(lists, pins) {
+  const all = fmt(totalRules(lists));
+  const onByDefault = fmt(totalRules(lists.filter(list => list.defaultEnabled)));
+  // With every list on by default the table rows say so; there is no separate subtotal.
+  const someOff = lists.some(list => !list.defaultEnabled);
+  const row = (list, on, off) => {
+    const c = list.counts;
+    return `| ${list.name} | ${list.defaultEnabled ? on : off} | ${[c.total, c.wholeDomainHosts, c.typedRules, c.pathRules, c.allowRules].map(fmt).join(' | ')} |`;
+  };
   return {
     'README.md': [
-      `${c.total} static rules`,
-      `${c.wholeDomainRules} whole-domain rules covering ${c.wholeDomainHosts} domains`,
-      `${c.typedRules} rules restricted to resource types, for ${c.typedHosts} EasyList hosts`,
-      `${c.pathRules} EasyList host-and-path rules`,
-      `${c.allowRules} narrowly scoped allow rules`,
+      `${all} static rules in ${lists.length} lists`,
+      ...(someOff ? [`${onByDefault} of them in the lists that are on by default`] : []),
+      ...lists.map(list => row(list, 'on', 'off')),
       `(version ${pins.version})`,
-      ...pinPhrases,
+      ...pins.phrases,
     ],
     'README.zh-CN.md': [
-      `共 ${c.total} 条静态规则`,
-      `${c.wholeDomainRules} 条整域名规则，覆盖 ${c.wholeDomainHosts} 个域名`,
-      `${c.typedRules} 条限定资源类型的规则，涉及 ${c.typedHosts} 个 EasyList 主机`,
-      `${c.pathRules} 条 EasyList 主机加路径规则`,
-      `${c.allowRules} 条范围很窄的放行规则`,
+      `${lists.length} 个列表共 ${all} 条静态规则`,
+      ...(someOff ? [`默认开启的列表共 ${onByDefault} 条`] : []),
+      ...lists.map(list => row(list, '开启', '关闭')),
       `（${pins.version}）`,
-      ...pinPhrases,
+      ...pins.phrases,
     ],
   };
 }
@@ -66,9 +77,10 @@ export function expectedPhrases(counts, pins) {
  * Compares the documents with the counts. The newest rule count in CHANGELOG.md (its first
  * "N rules") must equal the current total, so a list refresh needs a changelog entry.
  */
-export function checkDocs(docs, counts, pins) {
+export function checkDocs(docs, lists, pins) {
   const problems = [];
-  for (const [file, phrases] of Object.entries(expectedPhrases(counts, pins))) {
+  const total = totalRules(lists);
+  for (const [file, phrases] of Object.entries(expectedPhrases(lists, pins))) {
     for (const phrase of phrases) {
       if (!docs[file].includes(phrase)) problems.push(`${file}: expected "${phrase}"`);
     }
@@ -76,8 +88,8 @@ export function checkDocs(docs, counts, pins) {
   const latest = docs['CHANGELOG.md'].match(/\b(\d[\d,]*) rules\b/);
   if (!latest) {
     problems.push('CHANGELOG.md: no rule count found');
-  } else if (latest[1] !== fmt(counts.total)) {
-    problems.push(`CHANGELOG.md: newest rule count is ${latest[1]}, build has ${fmt(counts.total)}`);
+  } else if (latest[1] !== fmt(total)) {
+    problems.push(`CHANGELOG.md: newest rule count is ${latest[1]}, build has ${fmt(total)}`);
   }
   return problems;
 }
@@ -95,21 +107,31 @@ export function pinsFromLock(lock, version) {
   return { version, phrases };
 }
 
+/** Per-list counts of the build in `repoRoot`, in lock order. */
+export async function countsForLock(lock, repoRoot) {
+  const lists = [];
+  for (const list of lock.lists) {
+    const ruleset = rulesetId(list);
+    let rules;
+    let report;
+    try {
+      rules = JSON.parse(await readFile(resolve(repoRoot, 'dist', ruleset + '.json'), 'utf8'));
+      report = JSON.parse(await readFile(resolve(repoRoot, 'target', 'compile-reports', ruleset + '.json'), 'utf8'));
+    } catch (error) {
+      throw new Error(`build output for ${list.name} missing, run \`pnpm run build\` first (${error.message})`);
+    }
+    lists.push({ id: list.id, name: list.name, ruleset, defaultEnabled: list.defaultEnabled, rules, report, counts: countsFromBuild(rules, report) });
+  }
+  return lists;
+}
+
 async function main() {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
   const read = file => readFile(resolve(repoRoot, file), 'utf8');
-  let rules;
-  let report;
+  const lock = readLock();
+  let lists;
   try {
-    rules = JSON.parse(await read('dist/anti_ad.json'));
-    report = JSON.parse(await read('target/compile-report.json'));
-  } catch (error) {
-    console.error(`check-docs-counts: build output missing, run \`pnpm run build\` first (${error.message})`);
-    return 1;
-  }
-  let counts;
-  try {
-    counts = countsFromBuild(rules, report);
+    lists = await countsForLock(lock, repoRoot);
   } catch (error) {
     console.error(`check-docs-counts: ${error.message}`);
     return 1;
@@ -118,14 +140,13 @@ async function main() {
     ['README.md', 'README.zh-CN.md', 'CHANGELOG.md'].map(async file => [file, await read(file)]),
   ));
   const version = JSON.parse(await read('package.json')).version;
-  const problems = checkDocs(docs, counts, pinsFromLock(readLock(), version));
+  const problems = checkDocs(docs, lists, pinsFromLock(lock, version));
   if (problems.length > 0) {
     console.error('check-docs-counts: documents do not match the build:');
     for (const problem of problems) console.error(`  ${problem}`);
     return 1;
   }
-  console.log(`check-docs-counts: PASS (${fmt(counts.total)} rules, ` +
-    `${fmt(counts.wholeDomainHosts)} whole-domain hosts)`);
+  console.log(`check-docs-counts: PASS (${fmt(totalRules(lists))} rules in ${lists.length} lists)`);
   return 0;
 }
 

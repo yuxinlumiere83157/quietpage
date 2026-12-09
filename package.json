@@ -1,21 +1,23 @@
 {
   "name": "quietpage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.10.0",
   "engines": { "node": ">=24" },
   "scripts": {
-    "build": "node build.mjs --mode prod --domains domains.txt --domains easylist.txt && node scripts/check-budget.mjs dist",
-    "build:demo": "node build.mjs --mode demo --domains domains.txt --domains easylist.txt",
+    "build": "node build.mjs --mode prod --lists lists.lock.json && node scripts/check-budget.mjs dist",
+    "build:demo": "node build.mjs --mode demo --lists lists.lock.json",
     "package:candidate": "node scripts/package-candidate.mjs",
     "test": "cargo test --locked && node --test",
     "smoke:persistence": "node tests/pause/restart-persistence.mjs --group normal",
     "smoke:msn:live": "node tests/pause/msn-live.mjs",
     "smoke:msn": "node tests/pause/smoke.mjs --msn",
     "smoke:pause": "node tests/pause/smoke.mjs",
+    "smoke:settings": "node tests/pause/smoke.mjs --settings",
+    "smoke:upgrade": "node tests/pause/smoke.mjs --upgrade",
     "perf": "node tests/perf/benchmark.mjs",
-    "smoke": "node build.mjs --mode demo --domains domains.txt --domains easylist.txt && node smoke.mjs"
+    "smoke": "node build.mjs --mode demo --lists lists.lock.json && node smoke.mjs"
   }
 }

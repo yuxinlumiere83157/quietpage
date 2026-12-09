@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 
 import { checkBudget, loadEnabledSites } from './check-budget.mjs';
+import { readLock } from './lists-lock.mjs';
 import { FIXED_ZIP_META, compareAscii, createDeterministicZip, readZip } from './zip.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -41,7 +42,10 @@ production files, verifies the generated ZIP, and promotes artifacts safely on s
 Options:
   --out-dir <dir>      Output directory for ZIP, metadata, checksum, and report
                        (default: <repo>/dist-candidate)
-  --domains <path>     Domain list input file (repeatable; default: domains.txt & easylist.txt)
+  --lists <lock>       List lock file; each list becomes its own ruleset, compiled from the
+                       restored list file next to the lock (default: <repo>/lists.lock.json)
+  --domains <path>     Compile these files into a single ruleset instead (repeatable;
+                       cannot be combined with --lists)
   --rules-dir <dir>    Site rules directory (default: <repo>/rules)
   --disable <id>       Disable a site rule ID (repeatable)
   --build-dir <dir>    Build into this directory instead of a fresh temp dir (preserves _metadata
@@ -381,10 +385,21 @@ export async function packageCandidate(options = {}) {
   const rulesDir = resolve(options.rulesDir ?? resolve(repoRoot, 'rules'));
   const disable = Array.isArray(options.disable) ? options.disable : [];
   const offline = options.offline !== false;
-  const domainPaths =
-    Array.isArray(options.domains) && options.domains.length > 0
-      ? options.domains.map((p) => resolve(p))
-      : [resolve(repoRoot, 'domains.txt'), resolve(repoRoot, 'easylist.txt')];
+  const useDomains = Array.isArray(options.domains) && options.domains.length > 0;
+  if (useDomains && options.lists !== undefined) {
+    throw new PackageError('--lists and --domains cannot be used together', EXIT_CODES.INPUT_ERROR);
+  }
+  const lockPath = useDomains ? null : resolve(options.lists ?? resolve(repoRoot, 'lists.lock.json'));
+  let domainPaths;
+  if (useDomains) {
+    domainPaths = options.domains.map((p) => resolve(p));
+  } else {
+    try {
+      domainPaths = readLock(lockPath).lists.map((list) => resolve(dirname(lockPath), list.output));
+    } catch (err) {
+      throw new PackageError(`Cannot read list lock ${lockPath}: ${err.message}`, EXIT_CODES.INPUT_ERROR);
+    }
+  }
 
   if (options.buildDir && options.fromDist) {
     throw new PackageError(
@@ -439,8 +454,10 @@ export async function packageCandidate(options = {}) {
       for (const d of disable) {
         buildArgs.push('--disable', d);
       }
-      for (const p of domainPaths) {
-        buildArgs.push('--domains', p);
+      if (useDomains) {
+        for (const p of domainPaths) buildArgs.push('--domains', p);
+      } else {
+        buildArgs.push('--lists', lockPath);
       }
       try {
         await execFileAsync(process.execPath, buildArgs, {
@@ -635,6 +652,7 @@ async function main() {
       options: {
         'out-dir': { type: 'string' },
         domains: { type: 'string', multiple: true, default: [] },
+        lists: { type: 'string' },
         'rules-dir': { type: 'string' },
         disable: { type: 'string', multiple: true, default: [] },
         'build-dir': { type: 'string' },
@@ -661,6 +679,7 @@ async function main() {
     const result = await packageCandidate({
       outDir: values['out-dir'] ? resolve(process.cwd(), values['out-dir']) : undefined,
       domains: values.domains.length > 0 ? values.domains.map((p) => resolve(process.cwd(), p)) : undefined,
+      lists: values.lists === undefined ? undefined : resolve(process.cwd(), values.lists),
       rulesDir: values['rules-dir'] ? resolve(process.cwd(), values['rules-dir']) : undefined,
       disable: values.disable,
       buildDir: values['build-dir'] ? resolve(process.cwd(), values['build-dir']) : undefined,

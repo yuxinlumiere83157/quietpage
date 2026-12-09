@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import http from 'node:http';
 import os from 'node:os';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
@@ -155,9 +155,21 @@ function createController(distDir, profileDir) {
     if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
   }
-  async function openPopup(site) {
+  async function extensionId() {
     await navigate('chrome://extensions/');
-    const id = await evaluate("chrome.developerPrivate.getExtensionsInfo().then(xs=>xs.find(x=>x.name==='Quietpage').id)");
+    return evaluate("chrome.developerPrivate.getExtensionsInfo().then(xs=>xs.find(x=>x.name==='Quietpage').id)");
+  }
+  /**
+   * Loads the extension folder again, as Chrome does for an update: same extension ID,
+   * storage and dynamic rules kept, static rulesets reset to the manifest defaults.
+   */
+  async function reloadExtension() {
+    const before = await extensionId();
+    const {id} = await browser.cdp.send('Extensions.loadUnpacked', {path: distDir});
+    assert.equal(id, before, 'reloaded under the same extension ID');
+  }
+  async function openPopup(site) {
+    const id = await extensionId();
     // Headless has no toolbar click to grant activeTab. Supply only that query result.
     // The shipped popup code and all dynamic-rule operations execute in the real extension.
     const {identifier} = await browser.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -175,16 +187,20 @@ function createController(distDir, profileDir) {
   }
   async function toggle(site, shouldPause) {
     await openPopup(site);
-    await waitFor("document.querySelector('#toggle').textContent === " + JSON.stringify(shouldPause ? '暂停此站点' : '恢复此站点'));
+    await waitFor("document.querySelector('#toggle').dataset.action === " + JSON.stringify(shouldPause ? 'pause' : 'resume'));
     await evaluate("document.querySelector('#toggle').click()");
-    await waitFor("document.querySelector('#status').textContent.includes('刷新页面后生效')");
+    await waitFor("document.querySelector('#status').dataset.state === 'changed'");
   }
 
-  return {start, stop, navigate, evaluate, openPopup, waitFor, toggle};
+  return {start, stop, navigate, evaluate, openPopup, waitFor, toggle, extensionId, reloadExtension,
+    enabledRulesets, ready: waitForRulesetReady, browser: () => browser, session: () => sid};
 }
 
-async function runDefaultProdSmoke() {
-  // Both the main frame and a cross-site child request the same listed host.
+/**
+ * Page whose main frame and cross-site child frame both request an image from a listed
+ * host. `check(ctl, site, paused)` loads the page and asserts whether the images got through.
+ */
+async function startImageFixture() {
   const hits = [];
   const server = http.createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -207,18 +223,27 @@ async function runDefaultProdSmoke() {
       (child ? '' : '<iframe src="http://frame.test:' + p + '/child"></iframe>'));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const profileDir = await mkdtemp(join(os.tmpdir(), 'quietpage-pause-'));
   const origin = 'http://pause.test:' + server.address().port;
-  const sibling = origin.replace('pause.test', 'child.pause.test');
-  const ctl = createController(DEFAULT_DIST_DIR, profileDir);
+  return {
+    origin,
+    sibling: origin.replace('pause.test', 'child.pause.test'),
+    async check(ctl, site, paused) {
+      hits.length = 0;
+      await ctl.navigate(site);
+      await ctl.waitFor('window.mainSettled && window.childSettled');
+      assert.deepEqual([...hits].sort(), paused ? ['/child.gif', '/main.gif'] : []);
+      console.log(site, paused ? 'allowed main+child' : 'blocked main+child');
+    },
+    close: () => new Promise(r => { server.close(r); server.closeAllConnections(); }),
+  };
+}
 
-  async function checkRequests(site, paused) {
-    hits.length = 0;
-    await ctl.navigate(site);
-    await ctl.waitFor('window.mainSettled && window.childSettled');
-    assert.deepEqual([...hits].sort(), paused ? ['/child.gif', '/main.gif'] : []);
-    console.log(site, paused ? 'allowed main+child' : 'blocked main+child');
-  }
+async function runDefaultProdSmoke() {
+  const fixture = await startImageFixture();
+  const {origin, sibling} = fixture;
+  const profileDir = await mkdtemp(join(os.tmpdir(), 'quietpage-pause-'));
+  const ctl = createController(DEFAULT_DIST_DIR, profileDir);
+  const checkRequests = (site, paused) => fixture.check(ctl, site, paused);
 
   try {
     await ctl.start();
@@ -234,11 +259,11 @@ async function runDefaultProdSmoke() {
     await ctl.toggle(origin, false);
     await checkRequests(origin, false);
     await ctl.openPopup('chrome://settings/');
-    await ctl.waitFor("document.querySelector('#toggle').hidden && document.body.innerText.includes('HTTP')");
+    await ctl.waitFor("document.querySelector('#toggle').hidden && document.querySelector('#status').dataset.state === 'unsupported'");
     console.log('Pause, isolation, resume and restricted page passed');
   } finally {
     await ctl.stop();
-    server.close();
+    await fixture.close();
     if (dirname(resolve(profileDir)) === resolve(os.tmpdir())) {
       await rm(profileDir, {recursive: true, force: true, maxRetries: 5, retryDelay: 250});
     }
@@ -429,8 +454,8 @@ async function runPartialFailureSmoke() {
     await ctl.toggle('https://control.test', true);
     for (const shouldPause of [true, false]) {
       await ctl.openPopup(site);
-      const buttonText = shouldPause ? '暂停此站点' : '恢复此站点';
-      const buttonReady = "document.querySelector('#toggle').textContent === " + JSON.stringify(buttonText);
+      const buttonText = shouldPause ? 'pause' : 'resume';
+      const buttonReady = "document.querySelector('#toggle').dataset.action === " + JSON.stringify(buttonText);
       await ctl.waitFor(buttonReady);
       const before = await snapshot();
       await ctl.evaluate(`(async () => {
@@ -449,7 +474,7 @@ async function runPartialFailureSmoke() {
       assert.deepEqual(await snapshot(), before, 'DNR and both site registrations after failed ' + buttonText);
       assert.ok(await ctl.evaluate(buttonReady));
       await ctl.evaluate("document.querySelector('#toggle').click()");
-      await ctl.waitFor("document.querySelector('#status').textContent.includes('刷新页面后生效')");
+      await ctl.waitFor("document.querySelector('#status').dataset.state === 'changed'");
       const after = await snapshot();
       assert.equal(after.rules.some(r=>r.condition.urlFilter==='|'+site+'/'), shouldPause);
       assert.ok(after.rules.some(r=>r.condition.urlFilter==='|https://control.test/'));
@@ -462,7 +487,247 @@ async function runPartialFailureSmoke() {
   }
 }
 
-if (process.argv.includes('--partial-failure')) {
+/**
+ * Options page and popup against the production build: list switches, custom rules with
+ * per-line errors, the paused-site list, import, and the popup's block count and matched
+ * rules. Reading matched rules needs activeTab from a toolbar click, which headless Chrome
+ * cannot do, so this test loads a copy of the build that also has the
+ * declarativeNetRequestFeedback permission; the shipped build does not.
+ */
+async function runSettingsSmoke() {
+  const work = await mkdtemp(join(os.tmpdir(), 'quietpage-settings-'));
+  const distDir = join(work, 'dist');
+  await cp(DEFAULT_DIST_DIR, distDir, {recursive: true, filter: src => !src.includes('_metadata')});
+  const manifest = JSON.parse(await readFile(join(distDir, 'manifest.json'), 'utf8'));
+  manifest.permissions.push('declarativeNetRequestFeedback');
+  await writeFile(join(distDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+
+  const hits = [];
+  const server = http.createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const {pathname} = new URL(req.url, 'http://localhost');
+    if (pathname.endsWith('.gif')) {
+      hits.push(req.headers.host.split(':')[0]);
+      res.writeHead(200, {'Content-Type': 'image/gif'});
+      return res.end(GIF);
+    }
+    if (pathname !== '/') { res.writeHead(204); return res.end(); }
+    const p = server.address().port;
+    const images = ['custom-block.test', BLOCKED_HOSTS[0]].map(host =>
+      `<img onload="window.settled++" onerror="window.settled++" src="http://${host}:${p}/x.gif">`);
+    res.writeHead(200, {'Content-Type': 'text/html'});
+    res.end('<script>window.settled = 0</script>' + images.join(''));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const site = 'http://custom.test:' + server.address().port;
+  const ctl = createController(distDir, join(work, 'profile'));
+  const loadSite = async () => {
+    hits.length = 0;
+    await ctl.navigate(site + '/');
+    await ctl.waitFor('window.settled === 2');
+    return [...hits].sort();
+  };
+  try {
+    await ctl.start();
+    const id = await ctl.extensionId();
+    const options = 'chrome-extension://' + id + '/options.html';
+    assert.deepEqual(await loadSite(), ['custom-block.test'], 'only the listed host is blocked before custom rules');
+
+    // Custom rules: block a new host, allow a listed one, report an unsupported line.
+    await ctl.navigate(options);
+    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.evaluate(`document.querySelector('#custom').value = ${JSON.stringify(
+      ['! test rules', '||custom-block.test^', '@@||' + BLOCKED_HOSTS[0] + '^', 'example.com##.ad'].join('\n'))};
+      document.querySelector('#save-rules').click()`);
+    await ctl.waitFor("document.querySelector('#rules-status').dataset.state === 'saved'");
+    const ruleErrors = await ctl.evaluate("[...document.querySelectorAll('#rule-errors li')].map(li => li.textContent)");
+    assert.equal(ruleErrors.length, 1);
+    assert.match(ruleErrors[0], /4.*example\.com##\.ad/);
+    assert.deepEqual(await loadSite(), [BLOCKED_HOSTS[0]], 'custom block and custom allow applied');
+    console.log('Custom rules: block, allow over a list rule, per-line error passed');
+
+    // Popup in a second tab: block count and matched rules of the page tab.
+    const {cdp} = {cdp: ctl.browser().cdp};
+    const {targetId} = await cdp.send('Target.createTarget', {url: 'about:blank'});
+    const {sessionId: popupSid} = await cdp.send('Target.attachToTarget', {targetId, flatten: true});
+    await cdp.send('Page.enable', {}, popupSid);
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `if (location.protocol === 'chrome-extension:') {
+      chrome.tabs.query = async () => {
+        const {rulesMatchedInfo} = await chrome.declarativeNetRequest.getMatchedRules();
+        return [{id: rulesMatchedInfo.find(info => info.tabId >= 0).tabId, url: ${JSON.stringify(site + '/')}}];
+      };
+    }`}, popupSid);
+    const popupEval = async expression => {
+      const result = await cdp.send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, popupSid);
+      if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
+      return result.result.value;
+    };
+    const loaded = cdp.waitForEvent('Page.loadEventFired', (_, sid) => sid === popupSid);
+    await cdp.send('Page.navigate', {url: 'chrome-extension://' + id + '/popup.html'}, popupSid);
+    await loaded;
+    for (let i = 0; !(await popupEval("document.querySelector('#count').textContent")); i++) {
+      if (i > 100) throw Error('Popup block count not shown: ' + await popupEval('document.body.innerText'));
+      await delay(50);
+    }
+    const popup = await popupEval(`({
+      count: document.querySelector('#count').textContent,
+      matches: [...document.querySelectorAll('#matches li')].map(li => li.textContent),
+    })`);
+    assert.match(popup.count, /\b1\b/, 'one blocked request');
+    // The toolbar badge shows Chrome's count of blocked requests for the tab.
+    assert.equal(await popupEval(`chrome.declarativeNetRequest.getMatchedRules().then(({rulesMatchedInfo}) =>
+      chrome.action.getBadgeText({tabId: rulesMatchedInfo.find(info => info.tabId >= 0).tabId}))`), '1');
+    assert.equal(popup.matches.length, 2, JSON.stringify(popup.matches));
+    assert.ok(popup.matches.some(text => text.includes('||custom-block.test^')));
+    assert.ok(popup.matches.some(text => text.includes('@@||' + BLOCKED_HOSTS[0] + '^')));
+    await cdp.send('Browser.grantPermissions', {origin: 'chrome-extension://' + id,
+      permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite']});
+    await popupEval("document.querySelector('#copy').click()");
+    for (let i = 0; (await popupEval("document.querySelector('#status').dataset.state")) !== 'copied'; i++) {
+      if (i > 100) throw Error('Diagnostics not copied: ' + await popupEval("document.querySelector('#status').textContent"));
+      await delay(50);
+    }
+    const diagnostics = await popupEval('navigator.clipboard.readText()');
+    for (const line of ['URL: ' + site + '/', 'Lists: anti-AD (on), EasyList (on), EasyPrivacy (on), EasyList China (on)',
+      'Custom rules: 2 active, 1 skipped', 'Blocked on this page: 1']) {
+      assert.ok(diagnostics.includes(line), 'diagnostics: ' + line + '\n' + diagnostics);
+    }
+    console.log('Popup block count, badge, matched rules and diagnostics passed:', JSON.stringify(popup));
+
+    // Pause from the popup, then remove the site from the options page.
+    await popupEval("document.querySelector('#toggle').click()");
+    for (let i = 0; (await popupEval("document.querySelector('#status').dataset.state")) !== 'changed'; i++) {
+      if (i > 100) throw Error('Pause failed');
+      await delay(50);
+    }
+    await cdp.send('Target.closeTarget', {targetId});
+    assert.deepEqual(await loadSite(), ['custom-block.test', BLOCKED_HOSTS[0]].sort(), 'paused site loads everything');
+    await ctl.navigate(options);
+    await ctl.waitFor(`document.querySelector('#paused button')?.dataset.origin === ${JSON.stringify(site)}`);
+    await ctl.evaluate("document.querySelector('#paused button').click()");
+    await ctl.waitFor("document.querySelector('#paused-status').dataset.state === 'saved' && !document.querySelector('#paused button')");
+    assert.deepEqual(await loadSite(), [BLOCKED_HOSTS[0]], 'removed from the paused sites');
+
+    // List switches.
+    await ctl.navigate(options);
+    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.evaluate("document.querySelector('#lists input[data-ruleset=easylist]').click()");
+    await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
+
+    // Import replaces everything; a bad file is rejected without changes.
+    const importFile = async text => ctl.evaluate(`(() => {
+      const input = document.querySelector('#import-file');
+      const files = new DataTransfer();
+      files.items.add(new File([${JSON.stringify(text)}], 'settings.json', {type: 'application/json'}));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await importFile('{"version":1}');
+    await ctl.waitFor("document.querySelector('#backup-status').dataset.state === 'error'");
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
+    await importFile(JSON.stringify({format: 'quietpage-settings', version: 1,
+      lists: {anti_ad: true, easylist: true, easyprivacy: false, easylist_china: true},
+      pausedOrigins: ['https://www.example.com'], customRules: ''}));
+    await ctl.waitFor("document.querySelector('#backup-status').dataset.state === 'saved'");
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist', 'easylist_china']);
+    assert.equal(await ctl.evaluate("document.querySelector('#custom').value"), '');
+    const rules = await ctl.evaluate('chrome.declarativeNetRequest.getDynamicRules()');
+    assert.deepEqual(rules.map(rule => rule.condition.urlFilter), ['|https://www.example.com/']);
+    assert.deepEqual(await loadSite(), ['custom-block.test'], 'imported settings dropped the custom rules');
+    console.log('Paused-site removal, list switches and import passed');
+  } finally {
+    await ctl.stop();
+    await new Promise(r => { server.close(r); server.closeAllConnections(); });
+    await rm(work, {recursive: true, force: true, maxRetries: 5, retryDelay: 250});
+  }
+}
+
+/**
+ * In-place upgrade from the v0.1.0 release: pause a site with 0.1.0, replace the files in
+ * the same folder with the current build and reload the extension, as an update does. The
+ * pause must survive (migrated into the settings store), and a list switched off must stay
+ * off across a further reload, although Chrome resets rulesets to the manifest defaults.
+ */
+async function runUpgradeSmoke() {
+  const work = await mkdtemp(join(os.tmpdir(), 'quietpage-upgrade-'));
+  const oldSource = join(work, 'v0.1.0');
+  const extDir = join(work, 'extension');
+  const fixture = await startImageFixture();
+  const {origin, sibling} = fixture;
+  const ctl = createController(extDir, join(work, 'profile'));
+  try {
+    await mkdir(oldSource);
+    const {stdout: archive} = await exec('git', ['archive', '--format=tar', 'v0.1.0'],
+      {cwd: repoRoot, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024});
+    await writeFile(join(work, 'v0.1.0.tar'), archive);
+    await exec('tar', ['-xf', join(work, 'v0.1.0.tar'), '-C', oldSource]);
+    for (const list of ['domains.txt', 'easylist.txt']) await cp(join(repoRoot, list), join(oldSource, list));
+    await exec(process.execPath, ['build.mjs', '--mode', 'prod', '--domains', 'domains.txt', '--domains', 'easylist.txt', '--out', extDir],
+      {cwd: oldSource, env: {...process.env, CARGO_TARGET_DIR: join(repoRoot, 'target'), CARGO_NET_OFFLINE: 'true'}});
+    assert.equal(JSON.parse(await readFile(join(extDir, 'manifest.json'), 'utf8')).version, '0.1.0');
+
+    await ctl.start();
+    // Pause with the 0.1.0 popup (its text is the only state it exposes).
+    await ctl.openPopup(origin);
+    await ctl.waitFor("document.querySelector('#toggle').textContent === '暂停此站点'");
+    await ctl.evaluate("document.querySelector('#toggle').click()");
+    await ctl.waitFor("document.querySelector('#status').textContent.includes('刷新页面后生效')");
+    await fixture.check(ctl, origin, true);
+    console.log('0.1.0 installed and', origin, 'paused');
+
+    await rm(extDir, {recursive: true, force: true});
+    await cp(DEFAULT_DIST_DIR, extDir, {recursive: true, filter: src => !src.includes('_metadata')});
+    const version = JSON.parse(await readFile(join(extDir, 'manifest.json'), 'utf8')).version;
+    assert.notEqual(version, '0.1.0', 'the current build has a newer version');
+    const waitForRulesets = async expected => {
+      for (let i = 0; ; i++) {
+        let enabled = null;
+        try { enabled = (await ctl.enabledRulesets()).sort(); } catch (error) { enabled = error.message; }
+        if (JSON.stringify(enabled) === JSON.stringify(expected)) return;
+        if (i > 200) {
+          const info = await ctl.evaluate("location.href.startsWith('chrome://extensions') ? chrome.developerPrivate.getExtensionsInfo().then(xs => xs.filter(x => x.name === 'Quietpage').map(x => ({state: x.state, version: x.version, disableReasons: x.disableReasons, location: x.location, path: x.prettifiedPath}))) : location.href").catch(e => e.message);
+          throw Error(`Enabled rulesets ${JSON.stringify(enabled)}, expected ${JSON.stringify(expected)}; ${JSON.stringify(info)}`);
+        }
+        await delay(100);
+      }
+    };
+    await ctl.reloadExtension();
+    await waitForRulesets(['anti_ad', 'easylist', 'easylist_china', 'easyprivacy']);
+    await ctl.openPopup(origin);
+    await ctl.waitFor("document.querySelector('#toggle').dataset.action === 'resume'");
+    const settings = await ctl.evaluate("chrome.storage.local.get('settings').then(items => items.settings)");
+    assert.deepEqual(settings.pausedOrigins, [origin]);
+    assert.equal(await ctl.evaluate('chrome.runtime.getManifest().version'), version);
+    await fixture.check(ctl, origin, true);
+    await fixture.check(ctl, sibling, false);
+    console.log(`Upgraded to ${version}: pause kept, default lists enabled`);
+
+    await ctl.navigate('chrome-extension://' + await ctl.extensionId() + '/options.html');
+    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.evaluate("document.querySelector('#lists input[data-ruleset=easylist]').click()");
+    await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
+    await ctl.reloadExtension();
+    await delay(500);
+    await waitForRulesets(['anti_ad', 'easylist_china', 'easyprivacy']);
+    await fixture.check(ctl, origin, true);
+    console.log('List switch and pause kept across a further reload');
+
+    await ctl.toggle(origin, false);
+    await fixture.check(ctl, origin, false);
+    console.log('Resume after upgrade passed');
+  } finally {
+    await ctl.stop();
+    await fixture.close();
+    await rm(work, {recursive: true, force: true, maxRetries: 5, retryDelay: 250});
+  }
+}
+
+if (process.argv.includes('--settings')) {
+  await runSettingsSmoke();
+} else if (process.argv.includes('--upgrade')) {
+  await runUpgradeSmoke();
+} else if (process.argv.includes('--partial-failure')) {
   await runPartialFailureSmoke();
 } else if (process.argv.includes('--msn')) {
   await runMsnReplay();

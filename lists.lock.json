@@ -5,6 +5,7 @@
       "name": "anti-AD",
       "repository": "privacy-protection-tools/anti-AD",
       "license": "MIT",
+      "defaultEnabled": true,
       "commit": "3c730d21fb1e88f810c6c481f34300bbd2e06891",
       "output": "domains.txt",
       "files": [
@@ -17,6 +18,7 @@
       "repository": "easylist/easylist",
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "source": "https://easylist.to/easylist/easylist.txt",
+      "defaultEnabled": true,
       "commit": "ac87e309989b4208be82475803f0d5fbb4fd4e98",
       "output": "easylist.txt",
       "files": [
@@ -28,6 +30,43 @@
         { "path": "easylist_adult/adult_specific_block.txt", "sha256": "5ed5f87390c60acb2873f695fd3f4c3259f23eabcba9c4801559507d536b8c41" },
         { "path": "easylist/easylist_allowlist.txt", "sha256": "bde64b1d292b91dfe5769e1adacad7a43179b76647a159cbc1e8a852de6782ea" },
         { "path": "easylist_adult/adult_allowlist.txt", "sha256": "79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84" }
+      ]
+    },
+    {
+      "id": "easyprivacy",
+      "name": "EasyPrivacy",
+      "repository": "easylist/easylist",
+      "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
+      "source": "https://easylist.to/easylist/easyprivacy.txt",
+      "defaultEnabled": true,
+      "commit": "ac87e309989b4208be82475803f0d5fbb4fd4e98",
+      "output": "easyprivacy.txt",
+      "files": [
+        { "path": "easyprivacy/easyprivacy_trackingservers.txt", "sha256": "df240b596ceb5833287704cfe455d047ffd2a09804ac82782e077e17c1b55fec" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_general.txt", "sha256": "5383972500e77603ece5e0ed75c028a43d002029d0dc1916291b341583e6a260" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_thirdparty.txt", "sha256": "9becc946f20c37d0f76767d0fceccfe7f5b9d348a4fa58b38817086060f353bb" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_international.txt", "sha256": "9c67cc2d4ae438526b2fdfa1a07b21d286273684647cc381f2d0441eb19c5d42" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_admiral.txt", "sha256": "89deb801503465f712fd7d8c25d4fe2373f1350e2fc138ba0cc4e15ee8ffb265" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_mining.txt", "sha256": "02cfebfc3b402172cc4cbb0cb8a9ecb06423b770b451207afa6b8580d21e1cef" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_notifications.txt", "sha256": "250d26c4fd73bd105fc8b0717be519bfd181358977de206935dbc58bfe4a66f6" },
+        { "path": "easyprivacy/easyprivacy_thirdparty.txt", "sha256": "20b00f9d6db0e8f4093297c66a4c8931735bd9f77a66671d5684dd376584a861" },
+        { "path": "easyprivacy/easyprivacy_thirdparty_international.txt", "sha256": "515ddcd715b497e962bca6f1dda3943ec24ccabdbcec1bb2675f55645d91ed12" },
+        { "path": "easyprivacy/easyprivacy_specific.txt", "sha256": "463272ffc9ef0b107b544f97c94e7425ef36234cf4f276ed4f1e0fc592d1af05" },
+        { "path": "easyprivacy/easyprivacy_specific_international.txt", "sha256": "5aa8dcfcea70bfc3fb556bb8916fbcdcf4648d48b253e14e5987d620b4c4f218" },
+        { "path": "easyprivacy/easyprivacy_allowlist.txt", "sha256": "8896840582956ba7295395a128b3af8f8d59e6b94225ede0e59a4610cfdf2d89" },
+        { "path": "easyprivacy/easyprivacy_allowlist_international.txt", "sha256": "c8132b02326b546e45ba0d6d1f81d39f47a0dd35467829478a8bd6d68fad53a8" }
+      ]
+    },
+    {
+      "id": "easylist-china",
+      "name": "EasyList China",
+      "repository": "easylist/easylistchina",
+      "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
+      "defaultEnabled": true,
+      "commit": "59b2f6605be784ac1bab81dbcce9ae2994ac1f85",
+      "output": "easylistchina.txt",
+      "files": [
+        { "path": "easylistchina.txt", "sha256": "a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6" }
       ]
     }
   ]

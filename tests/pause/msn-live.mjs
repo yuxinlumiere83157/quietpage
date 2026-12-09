@@ -65,11 +65,11 @@ try {
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
     "if(location.protocol==='chrome-extension:') chrome.tabs.query=async()=>[{url:'https://www.msn.com/en-nz'}]"});
   const observations = [];
-  for (const action of ['暂停此站点','恢复此站点','暂停此站点']) {
+  for (const action of ['pause','resume','pause']) {
     await navigate('chrome-extension://'+id+'/popup.html');
-    await wait("document.querySelector('#toggle')?.textContent==="+JSON.stringify(action));
+    await wait("document.querySelector('#toggle')?.dataset.action==="+JSON.stringify(action));
     await evaluate("document.querySelector('#toggle').click()");
-    await wait("document.querySelector('#status').textContent.includes('刷新页面后生效')");
+    await wait("document.querySelector('#status').dataset.state==='changed'");
     await navigate('https://www.msn.com/en-nz');
     await wait("performance.getEntriesByType('resource').some(e=>e.name.startsWith('https://assets.msn.com/resolver/api/resolve/v3/config/'))");
     await delay(3500);

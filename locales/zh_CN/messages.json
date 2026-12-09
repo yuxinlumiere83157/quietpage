@@ -1,0 +1,342 @@
+{
+  "extensionDescription": {
+    "message": "使用编译为 Chrome 网络规则的过滤列表拦截广告和跟踪器。",
+    "description": "Extension description in the Chrome Web Store and on chrome://extensions"
+  },
+  "actionTitle": {
+    "message": "Quietpage",
+    "description": "Toolbar button tooltip"
+  },
+  "statusLoading": {
+    "message": "正在读取当前站点…",
+    "description": "Popup status while loading"
+  },
+  "statusActive": {
+    "message": "此站点已开启过滤。",
+    "description": "Popup status"
+  },
+  "statusPaused": {
+    "message": "此站点已暂停过滤。",
+    "description": "Popup status"
+  },
+  "statusReload": {
+    "message": "刷新页面后生效。",
+    "description": "Appended to the popup status after a change"
+  },
+  "statusUnsupported": {
+    "message": "请在 HTTP 或 HTTPS 网页中打开。",
+    "description": "Popup status on pages that cannot be filtered"
+  },
+  "statusReadFailed": {
+    "message": "无法读取站点。$ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusChangeFailed": {
+    "message": "更改失败，请重试。$ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusUnknown": {
+    "message": "无法确认过滤状态，请重新打开弹窗。$ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "pauseSite": {
+    "message": "暂停此站点",
+    "description": "Popup button"
+  },
+  "resumeSite": {
+    "message": "恢复此站点",
+    "description": "Popup button"
+  },
+  "blockedCount": {
+    "message": "此页面已拦截：$COUNT$",
+    "description": "Popup: number of blocked requests on the page",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "matchedRulesHeading": {
+    "message": "命中的规则",
+    "description": "Popup section heading"
+  },
+  "matchesNone": {
+    "message": "此页面尚未命中规则。",
+    "description": "Popup: no matched rules"
+  },
+  "matchesUnavailable": {
+    "message": "从工具栏按钮打开弹窗时才会显示命中的规则。",
+    "description": "Popup: getMatchedRules not allowed"
+  },
+  "matchPause": {
+    "message": "已暂停的站点",
+    "description": "Matched rule description"
+  },
+  "matchCustom": {
+    "message": "自定义规则：$RULE$",
+    "description": "Matched rule description",
+    "placeholders": {
+      "rule": {
+        "content": "$1"
+      }
+    }
+  },
+  "matchList": {
+    "message": "$LIST$，规则 $ID$",
+    "description": "Matched rule description: list name and rule number",
+    "placeholders": {
+      "list": {
+        "content": "$1"
+      },
+      "id": {
+        "content": "$2"
+      }
+    }
+  },
+  "matchAllowSuffix": {
+    "message": "（放行）",
+    "description": "Marks an allow rule"
+  },
+  "copyDiagnostics": {
+    "message": "复制诊断信息",
+    "description": "Popup button"
+  },
+  "diagnosticsCopied": {
+    "message": "诊断信息已复制。",
+    "description": "Popup status"
+  },
+  "copyFailed": {
+    "message": "复制失败。$ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "openSettings": {
+    "message": "设置",
+    "description": "Popup button"
+  },
+  "optionsTitle": {
+    "message": "Quietpage 设置",
+    "description": "Options page title"
+  },
+  "listsHeading": {
+    "message": "过滤列表",
+    "description": "Options section heading"
+  },
+  "listsHelp": {
+    "message": "更改会立即作用于新的请求。已打开的页面需要刷新。",
+    "description": "Options help"
+  },
+  "listRules": {
+    "message": "$COUNT$ 条规则",
+    "description": "Number of rules in a list",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "listLicense": {
+    "message": "许可：$LICENSE$",
+    "description": "Licence of a list",
+    "placeholders": {
+      "license": {
+        "content": "$1"
+      }
+    }
+  },
+  "customHeading": {
+    "message": "自定义规则",
+    "description": "Options section heading"
+  },
+  "customHelp": {
+    "message": "每行一条 Adblock Plus 网络规则：||example.com^ 或 ||example.com/path，可加 $$third-party 和资源类型（如 $$script,image）。在前面加 @@ 表示例外。以 ! 开头的行是注释。不支持元素隐藏、正则表达式和 domain=。",
+    "description": "Options help"
+  },
+  "saveRules": {
+    "message": "保存规则",
+    "description": "Options button"
+  },
+  "rulesSaved": {
+    "message": "已保存，$COUNT$ 条规则生效。",
+    "description": "Options status",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "rulesSkipped": {
+    "message": "以下各行已跳过：",
+    "description": "Options status before the list of skipped lines"
+  },
+  "lineError": {
+    "message": "第 $LINE$ 行：$REASON$ — $TEXT$",
+    "description": "One skipped custom rule line",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      },
+      "text": {
+        "content": "$3"
+      }
+    }
+  },
+  "ruleError_cosmetic": {
+    "message": "不支持元素隐藏规则",
+    "description": "Custom rule error"
+  },
+  "ruleError_regex": {
+    "message": "不支持正则表达式",
+    "description": "Custom rule error"
+  },
+  "ruleError_notAnchored": {
+    "message": "规则必须以 || 加主机名开头，主机名后接 ^ 或 /",
+    "description": "Custom rule error"
+  },
+  "ruleError_malformed": {
+    "message": "规则格式不正确",
+    "description": "Custom rule error"
+  },
+  "ruleError_invalidHost": {
+    "message": "主机名无效：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_domainScoped": {
+    "message": "不支持 domain=：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_unsupportedOption": {
+    "message": "不支持的选项：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_negatedType": {
+    "message": "不支持排除资源类型：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_unknownType": {
+    "message": "未知选项：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_nonAscii": {
+    "message": "路径包含非 ASCII 字符",
+    "description": "Custom rule error"
+  },
+  "ruleError_pathPipe": {
+    "message": "不支持此处的 | 或 /",
+    "description": "Custom rule error"
+  },
+  "ruleError_tooMany": {
+    "message": "超过 $DETAIL$ 条规则",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "pausedHeading": {
+    "message": "已暂停的站点",
+    "description": "Options section heading"
+  },
+  "pausedHelp": {
+    "message": "这些站点不进行过滤。可在工具栏按钮中暂停或恢复站点。",
+    "description": "Options help"
+  },
+  "pausedNone": {
+    "message": "没有已暂停的站点。",
+    "description": "Options: empty paused list"
+  },
+  "removePaused": {
+    "message": "移除",
+    "description": "Options button"
+  },
+  "backupHeading": {
+    "message": "导入和导出",
+    "description": "Options section heading"
+  },
+  "backupHelp": {
+    "message": "文件包含列表开关、自定义规则和已暂停的站点。导入会全部替换。",
+    "description": "Options help"
+  },
+  "exportSettings": {
+    "message": "导出设置",
+    "description": "Options button"
+  },
+  "importSettings": {
+    "message": "导入设置",
+    "description": "Options button"
+  },
+  "imported": {
+    "message": "设置已导入。",
+    "description": "Options status"
+  },
+  "saved": {
+    "message": "已保存。",
+    "description": "Options status"
+  },
+  "saveFailed": {
+    "message": "保存失败。$ERROR$",
+    "description": "Options error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "importFailed": {
+    "message": "导入失败。$ERROR$",
+    "description": "Options error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  }
+}

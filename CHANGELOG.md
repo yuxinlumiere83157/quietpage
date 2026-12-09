@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- EasyPrivacy and EasyList China block lists, pinned in `lists.lock.json` like the others.
+- Settings page:
+  - switch each block list on or off;
+  - custom Adblock Plus network rules (`||host^`, `||host/path`, `$third-party`, resource types, `@@` exceptions), converted to dynamic rules, with a per-line message for each unsupported line;
+  - list of paused sites, with removal;
+  - export and import of all settings as JSON.
+- Toolbar popup: number of blocked requests on the page (also shown on the toolbar badge), the rules that matched on the page, and a button that copies diagnostics.
+- English and Simplified Chinese user interface.
+- Smoke tests for the settings page and popup (`pnpm run smoke:settings`) and for an in-place upgrade from 0.1.0 (`pnpm run smoke:upgrade`).
+
+### Changed
+
+- Each block list is compiled into its own static ruleset (8,851 rules in four lists, all on by default). Previously anti-AD and EasyList were merged into one ruleset of 1,880 rules.
+- Settings are kept in `chrome.storage.local` and applied by the background worker on install, update and browser start; sites paused with 0.1.0 are carried over.
+- The extension now has a background worker and the `storage` permission in every build that has the popup.
+
 ## [0.1.0] - 2026-12-09
 
 First public version.
@@ -28,5 +48,6 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yuxinlumiere83157/quietpage/releases/tag/v0.1.0

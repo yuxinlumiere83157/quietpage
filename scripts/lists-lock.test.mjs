@@ -11,6 +11,7 @@ const lock = () => ({
       name: 'One',
       repository: 'owner/one',
       license: 'MIT',
+      defaultEnabled: true,
       commit: 'a'.repeat(40),
       output: 'one.txt',
       files: [{ path: 'list.txt', sha256: sha('b') }],
@@ -21,6 +22,7 @@ const lock = () => ({
       repository: 'owner/two',
       license: 'CC0-1.0',
       source: 'https://two.test/list.txt',
+      defaultEnabled: false,
       commit: 'c'.repeat(40),
       output: 'two.txt',
       files: [
@@ -48,6 +50,7 @@ describe('lists-lock', () => {
       [l => { l.lists[1].id = 'one'; }, /duplicate id/],
       [l => { l.lists[1].output = 'one.txt'; }, /duplicate output/],
       [l => { delete l.lists[0].license; }, /missing license/],
+      [l => { l.lists[0].defaultEnabled = 'yes'; }, /defaultEnabled must be true or false/],
       [l => { l.lists[0].extra = 1; }, /unknown key "extra"/],
       [l => { delete l.lists[1].source; }, /needs a source URL/],
       [l => { l.lists[0].files[0].path = '../x.txt'; }, /invalid or duplicate path/],

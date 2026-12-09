@@ -1,0 +1,342 @@
+{
+  "extensionDescription": {
+    "message": "Blocks ads and trackers with block lists compiled into Chrome network rules.",
+    "description": "Extension description in the Chrome Web Store and on chrome://extensions"
+  },
+  "actionTitle": {
+    "message": "Quietpage",
+    "description": "Toolbar button tooltip"
+  },
+  "statusLoading": {
+    "message": "Reading the current site…",
+    "description": "Popup status while loading"
+  },
+  "statusActive": {
+    "message": "Blocking is on for this site.",
+    "description": "Popup status"
+  },
+  "statusPaused": {
+    "message": "Blocking is paused for this site.",
+    "description": "Popup status"
+  },
+  "statusReload": {
+    "message": "Reload the page to apply the change.",
+    "description": "Appended to the popup status after a change"
+  },
+  "statusUnsupported": {
+    "message": "Open this on an HTTP or HTTPS page.",
+    "description": "Popup status on pages that cannot be filtered"
+  },
+  "statusReadFailed": {
+    "message": "Could not read the site. $ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusChangeFailed": {
+    "message": "The change failed, please try again. $ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusUnknown": {
+    "message": "Could not confirm the blocking state, please reopen this popup. $ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "pauseSite": {
+    "message": "Pause on this site",
+    "description": "Popup button"
+  },
+  "resumeSite": {
+    "message": "Resume on this site",
+    "description": "Popup button"
+  },
+  "blockedCount": {
+    "message": "Blocked on this page: $COUNT$",
+    "description": "Popup: number of blocked requests on the page",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "matchedRulesHeading": {
+    "message": "Matched rules",
+    "description": "Popup section heading"
+  },
+  "matchesNone": {
+    "message": "No rules have matched on this page yet.",
+    "description": "Popup: no matched rules"
+  },
+  "matchesUnavailable": {
+    "message": "Matched rules are shown when this popup is opened from the toolbar button.",
+    "description": "Popup: getMatchedRules not allowed"
+  },
+  "matchPause": {
+    "message": "Paused site",
+    "description": "Matched rule description"
+  },
+  "matchCustom": {
+    "message": "Custom rule: $RULE$",
+    "description": "Matched rule description",
+    "placeholders": {
+      "rule": {
+        "content": "$1"
+      }
+    }
+  },
+  "matchList": {
+    "message": "$LIST$, rule $ID$",
+    "description": "Matched rule description: list name and rule number",
+    "placeholders": {
+      "list": {
+        "content": "$1"
+      },
+      "id": {
+        "content": "$2"
+      }
+    }
+  },
+  "matchAllowSuffix": {
+    "message": "(allow)",
+    "description": "Marks an allow rule"
+  },
+  "copyDiagnostics": {
+    "message": "Copy diagnostics",
+    "description": "Popup button"
+  },
+  "diagnosticsCopied": {
+    "message": "Diagnostics copied.",
+    "description": "Popup status"
+  },
+  "copyFailed": {
+    "message": "Could not copy. $ERROR$",
+    "description": "Popup error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "openSettings": {
+    "message": "Settings",
+    "description": "Popup button"
+  },
+  "optionsTitle": {
+    "message": "Quietpage settings",
+    "description": "Options page title"
+  },
+  "listsHeading": {
+    "message": "Block lists",
+    "description": "Options section heading"
+  },
+  "listsHelp": {
+    "message": "Changes apply to new requests right away. Reload open pages to see them.",
+    "description": "Options help"
+  },
+  "listRules": {
+    "message": "$COUNT$ rules",
+    "description": "Number of rules in a list",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "listLicense": {
+    "message": "Licence: $LICENSE$",
+    "description": "Licence of a list",
+    "placeholders": {
+      "license": {
+        "content": "$1"
+      }
+    }
+  },
+  "customHeading": {
+    "message": "Custom rules",
+    "description": "Options section heading"
+  },
+  "customHelp": {
+    "message": "One Adblock Plus network rule per line: ||example.com^ or ||example.com/path, optionally with $$third-party and resource types such as $$script,image. Put @@ in front to make an exception. Lines starting with ! are comments. Element hiding, regular expressions and domain= are not supported.",
+    "description": "Options help"
+  },
+  "saveRules": {
+    "message": "Save rules",
+    "description": "Options button"
+  },
+  "rulesSaved": {
+    "message": "Saved. $COUNT$ rules are active.",
+    "description": "Options status",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "rulesSkipped": {
+    "message": "These lines were skipped:",
+    "description": "Options status before the list of skipped lines"
+  },
+  "lineError": {
+    "message": "Line $LINE$: $REASON$ — $TEXT$",
+    "description": "One skipped custom rule line",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      },
+      "text": {
+        "content": "$3"
+      }
+    }
+  },
+  "ruleError_cosmetic": {
+    "message": "element hiding rules are not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_regex": {
+    "message": "regular expressions are not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_notAnchored": {
+    "message": "the rule must start with || and a host name and end the host with ^ or /",
+    "description": "Custom rule error"
+  },
+  "ruleError_malformed": {
+    "message": "the rule is not well formed",
+    "description": "Custom rule error"
+  },
+  "ruleError_invalidHost": {
+    "message": "not a valid host name: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_domainScoped": {
+    "message": "domain= is not supported: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_unsupportedOption": {
+    "message": "option not supported: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_negatedType": {
+    "message": "negated resource types are not supported: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_unknownType": {
+    "message": "unknown option: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_nonAscii": {
+    "message": "the path contains non-ASCII characters",
+    "description": "Custom rule error"
+  },
+  "ruleError_pathPipe": {
+    "message": "this use of | or / is not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_tooMany": {
+    "message": "more than $DETAIL$ rules",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "pausedHeading": {
+    "message": "Paused sites",
+    "description": "Options section heading"
+  },
+  "pausedHelp": {
+    "message": "Blocking is off on these sites. Pause or resume a site from the toolbar button.",
+    "description": "Options help"
+  },
+  "pausedNone": {
+    "message": "No sites are paused.",
+    "description": "Options: empty paused list"
+  },
+  "removePaused": {
+    "message": "Remove",
+    "description": "Options button"
+  },
+  "backupHeading": {
+    "message": "Import and export",
+    "description": "Options section heading"
+  },
+  "backupHelp": {
+    "message": "The file holds the list switches, custom rules and paused sites. Importing replaces all of them.",
+    "description": "Options help"
+  },
+  "exportSettings": {
+    "message": "Export settings",
+    "description": "Options button"
+  },
+  "importSettings": {
+    "message": "Import settings",
+    "description": "Options button"
+  },
+  "imported": {
+    "message": "Settings imported.",
+    "description": "Options status"
+  },
+  "saved": {
+    "message": "Saved.",
+    "description": "Options status"
+  },
+  "saveFailed": {
+    "message": "Could not save. $ERROR$",
+    "description": "Options error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "importFailed": {
+    "message": "Import failed. $ERROR$",
+    "description": "Options error",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  }
+}

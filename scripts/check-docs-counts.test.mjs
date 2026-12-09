@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkDocs, countsFromBuild, expectedPhrases, pinsFromLock } from './check-docs-counts.mjs';
+import { checkDocs, countsFromBuild, expectedPhrases, pinsFromLock, totalRules } from './check-docs-counts.mjs';
 
 const block = condition => ({ action: { type: 'block' }, condition });
 const rules = [
@@ -18,9 +18,15 @@ const lock = {
   ],
 };
 const pins = pinsFromLock(lock, '0.2.0');
+const otherCounts = { total: 3, wholeDomainHosts: 0, wholeDomainRules: 0, typedRules: 0, typedHosts: 0, pathRules: 3, allowRules: 0 };
+/** Two lists: the fixture build (on by default) and a path-only list (off). */
+const listsWith = counts => [
+  { name: 'One', defaultEnabled: true, counts },
+  { name: 'Two', defaultEnabled: false, counts: otherCounts },
+];
 
-function docsFor(counts, changelog = `## [0.2.0]\n\n- Refreshed lists (${counts.total} rules).\n`) {
-  const phrases = expectedPhrases(counts, pins);
+function docsFor(lists, changelog = `## [0.2.0]\n\n- Refreshed lists (${totalRules(lists)} rules).\n`) {
+  const phrases = expectedPhrases(lists, pins);
   return {
     'README.md': phrases['README.md'].join('\n'),
     'README.zh-CN.md': phrases['README.zh-CN.md'].join('\n'),
@@ -46,38 +52,52 @@ describe('check-docs-counts', () => {
   });
 
   it('passes when both READMEs and the newest changelog count match', () => {
-    const counts = countsFromBuild(rules, report);
-    assert.deepEqual(checkDocs(docsFor(counts), counts, pins), []);
+    const lists = listsWith(countsFromBuild(rules, report));
+    assert.deepEqual(checkDocs(docsFor(lists), lists, pins), []);
   });
 
-  it('formats large numbers with thousands separators', () => {
+  it('writes one table row per list and the totals, with thousands separators', () => {
     const counts = { total: 1880, wholeDomainRules: 216, wholeDomainHosts: 107660, typedRules: 10, typedHosts: 35, pathRules: 1652, allowRules: 2 };
-    assert.ok(expectedPhrases(counts, pins)['README.md'].includes('216 whole-domain rules covering 107,660 domains'));
-    assert.ok(expectedPhrases(counts, pins)['README.zh-CN.md'].includes('共 1,880 条静态规则'));
+    const phrases = expectedPhrases(listsWith(counts), pins);
+    assert.ok(phrases['README.md'].includes('| One | on | 1,880 | 107,660 | 10 | 1,652 | 2 |'));
+    assert.ok(phrases['README.md'].includes('| Two | off | 3 | 0 | 0 | 3 | 0 |'));
+    assert.ok(phrases['README.md'].includes('1,883 static rules in 2 lists'));
+    assert.ok(phrases['README.md'].includes('1,880 of them in the lists that are on by default'));
+    assert.ok(phrases['README.zh-CN.md'].includes('| One | 开启 | 1,880 | 107,660 | 10 | 1,652 | 2 |'));
+    assert.ok(phrases['README.zh-CN.md'].includes('2 个列表共 1,883 条静态规则'));
+    assert.ok(phrases['README.zh-CN.md'].includes('默认开启的列表共 1,880 条'));
+  });
+
+  it('leaves out the on-by-default subtotal when every list is on by default', () => {
+    const lists = listsWith(countsFromBuild(rules, report)).map(list => ({ ...list, defaultEnabled: true }));
+    const phrases = expectedPhrases(lists, pins);
+    assert.ok(phrases['README.md'].includes('| Two | on | 3 | 0 | 0 | 3 | 0 |'));
+    assert.ok(!phrases['README.md'].some(p => p.includes('on by default')));
+    assert.ok(!phrases['README.zh-CN.md'].some(p => p.includes('默认开启的列表共')));
   });
 
   it('reports every stale README phrase after a list refresh', () => {
-    const counts = countsFromBuild(rules, report);
-    const stale = docsFor({ ...counts, total: 4, pathRules: 0 });
-    const problems = checkDocs(stale, counts, pins);
-    assert.ok(problems.some(p => p.startsWith('README.md: expected "5 static rules"')));
-    assert.ok(problems.some(p => p.startsWith('README.zh-CN.md: expected "1 条 EasyList 主机加路径规则"')));
-    assert.ok(problems.some(p => p === 'CHANGELOG.md: newest rule count is 4, build has 5'));
+    const lists = listsWith(countsFromBuild(rules, report));
+    const stale = docsFor(listsWith({ ...lists[0].counts, total: 4, pathRules: 0 }));
+    const problems = checkDocs(stale, lists, pins);
+    assert.ok(problems.some(p => p.startsWith('README.md: expected "8 static rules in 2 lists"')));
+    assert.ok(problems.some(p => p.startsWith('README.zh-CN.md: expected "| One | 开启 | 5 | 4 | 1 | 1 | 1 |"')));
+    assert.ok(problems.some(p => p === 'CHANGELOG.md: newest rule count is 7, build has 8'));
   });
 
   it('uses the first rule count in the changelog as the newest one', () => {
-    const counts = countsFromBuild(rules, report);
-    const changelog = '## [Unreleased]\n\n### Changed\n\n- Other change.\n\n## [0.1.0]\n\n- Ruleset (5 rules).\n\n## [0.0.1]\n\n- Ruleset (3 rules).\n';
-    assert.deepEqual(checkDocs(docsFor(counts, changelog), counts, pins), []);
-    const missingEntry = changelog.replace('(5 rules)', '(4 rules)');
-    assert.deepEqual(checkDocs(docsFor(counts, missingEntry), counts, pins), ['CHANGELOG.md: newest rule count is 4, build has 5']);
+    const lists = listsWith(countsFromBuild(rules, report));
+    const changelog = '## [Unreleased]\n\n### Changed\n\n- Other change.\n\n## [0.1.0]\n\n- Ruleset (8 rules).\n\n## [0.0.1]\n\n- Ruleset (3 rules).\n';
+    assert.deepEqual(checkDocs(docsFor(lists, changelog), lists, pins), []);
+    const missingEntry = changelog.replace('(8 rules)', '(5 rules)');
+    assert.deepEqual(checkDocs(docsFor(lists, missingEntry), lists, pins), ['CHANGELOG.md: newest rule count is 5, build has 8']);
   });
 
   it('requires the pinned list versions in both READMEs', () => {
-    const counts = countsFromBuild(rules, report);
+    const lists = listsWith(countsFromBuild(rules, report));
     const moved = structuredClone(lock);
     moved.lists[1].commit = 'd'.repeat(40);
-    const problems = checkDocs(docsFor(counts), counts, pinsFromLock(moved, '0.2.0'));
+    const problems = checkDocs(docsFor(lists), lists, pinsFromLock(moved, '0.2.0'));
     assert.equal(problems.length, 2);
     assert.ok(problems.every(p => p.includes('d'.repeat(40))));
   });
@@ -87,8 +107,8 @@ describe('check-docs-counts', () => {
   });
 
   it('requires the package version in both READMEs', () => {
-    const counts = countsFromBuild(rules, report);
-    const problems = checkDocs(docsFor(counts), counts, pinsFromLock(lock, '0.2.1'));
+    const lists = listsWith(countsFromBuild(rules, report));
+    const problems = checkDocs(docsFor(lists), lists, pinsFromLock(lock, '0.2.1'));
     assert.deepEqual(problems, ['README.md: expected "(version 0.2.1)"', 'README.zh-CN.md: expected "（0.2.1）"']);
   });
 });
