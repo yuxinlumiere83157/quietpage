@@ -39,24 +39,36 @@ export function latestCommit(repository, run = execFileSync) {
 /**
  * Returns the new lock and the ids of the lists whose files changed. A list whose files are
  * byte-identical at the newer commit keeps its old commit, so unrelated upstream commits
- * do not produce a refresh.
+ * do not produce a refresh. Lists from the same repository (EasyList and EasyPrivacy) always
+ * share one commit: when one of them changes, the others move to that commit too, so the
+ * READMEs can name a single commit per repository.
  */
 export async function planUpdate(lock, { resolveCommit, fetchBytes }) {
   const next = structuredClone(lock);
   const changed = [];
+  const repositories = [...new Set(next.lists.map(list => list.repository))];
+  for (const repository of repositories) {
+    const lists = next.lists.filter(list => list.repository === repository);
+    const commit = await resolveCommit(repository);
+    const moved = [];
+    for (const list of lists) {
+      if (commit === list.commit) continue;
+      const candidate = { ...list, commit };
+      const files = [];
+      for (const file of list.files) {
+        files.push({ path: file.path, sha256: sha256(await fetchBytes(rawFileUrl(candidate, file.path))) });
+      }
+      moved.push({ list, files, changed: files.some((file, i) => file.sha256 !== list.files[i].sha256) });
+    }
+    if (!moved.some(entry => entry.changed)) continue;
+    for (const entry of moved) {
+      entry.list.commit = commit;
+      entry.list.files = entry.files;
+    }
+  }
   for (const list of next.lists) {
-    const commit = await resolveCommit(list.repository);
-    if (commit === list.commit) continue;
-    const candidate = { ...list, commit };
-    const files = [];
-    for (const file of list.files) {
-      files.push({ path: file.path, sha256: sha256(await fetchBytes(rawFileUrl(candidate, file.path))) });
-    }
-    if (files.some((file, i) => file.sha256 !== list.files[i].sha256)) {
-      list.commit = commit;
-      list.files = files;
-      changed.push(list.id);
-    }
+    const before = lock.lists.find(old => old.id === list.id);
+    if (list.files.some((file, i) => file.sha256 !== before.files[i].sha256)) changed.push(list.id);
   }
   return { lock: next, changed };
 }

@@ -106,6 +106,12 @@ describe('check-docs-counts', () => {
     assert.deepEqual(pins.phrases, ['a'.repeat(40), 'b'.repeat(64), 'c'.repeat(40)]);
   });
 
+  it('quotes a commit shared by lists from the same repository once', () => {
+    const shared = structuredClone(lock);
+    shared.lists[1].commit = shared.lists[0].commit;
+    assert.deepEqual(pinsFromLock(shared, '0.2.0').phrases, ['a'.repeat(40), 'b'.repeat(64)]);
+  });
+
   it('requires the package version in both READMEs', () => {
     const lists = listsWith(countsFromBuild(rules, report));
     const problems = checkDocs(docsFor(lists), lists, pinsFromLock(lock, '0.2.1'));

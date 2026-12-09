@@ -104,7 +104,8 @@ export function pinsFromLock(lock, version) {
     phrases.push(list.commit);
     if (list.files.length === 1) phrases.push(list.files[0].sha256);
   }
-  return { version, phrases };
+  // Lists from the same repository share a commit, which the READMEs name once.
+  return { version, phrases: [...new Set(phrases)] };
 }
 
 /** Per-list counts of the build in `repoRoot`, in lock order. */
