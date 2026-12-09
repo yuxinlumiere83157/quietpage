@@ -212,6 +212,7 @@ describe('package-candidate CLI', () => {
         'amazon_au.css',
         'anti_ad.json',
         'background.js',
+        'cosmetic.js',
         'custom-rules.js',
         'easylist.json',
         'easylist_china.json',

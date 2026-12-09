@@ -139,3 +139,21 @@ test('syncSiteScripts registers new IDs, updates existing IDs, and removes stale
   assert.equal('world' in calls.register[0][0], false);
   assert.deepEqual(calls.register[0][0].excludeMatches, ['http://a.example:8080/*']);
 });
+
+test('the element hiding script runs on every http(s) page except paused origins', () => {
+  const sites = [{ id: 'site_a', origin: 'https://a.example', css: 'site_a.css' }];
+  const paused = ['https://b.example', 'http://c.example:8080', 'https://a.example'];
+  assert.deepEqual(buildScriptDefinitions(sites, paused).map((def) => def.id), ['site_a:css']);
+  const defs = buildScriptDefinitions(sites, paused, { cosmetic: true });
+  assert.deepEqual(defs.map((def) => def.id), ['cosmetic', 'site_a:css']);
+  assert.deepEqual(defs[0], {
+    id: 'cosmetic',
+    js: ['cosmetic-content.js'],
+    matches: ['http://*/*', 'https://*/*'],
+    excludeMatches: ['http://c.example:8080/*', 'https://a.example:443/*', 'https://b.example:443/*'],
+    allFrames: true,
+    runAt: 'document_start',
+    persistAcrossSessions: true,
+  });
+  assert.equal('world' in defs[0], false, 'isolated world');
+});

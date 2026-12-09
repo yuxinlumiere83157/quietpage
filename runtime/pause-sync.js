@@ -1,5 +1,12 @@
 export const SITES = /* SITES */ [];
 
+/** The element hiding content script (runtime/cosmetic-content.js), on every http(s) page. */
+export const COSMETIC_SCRIPT = Object.freeze({
+  id: 'cosmetic',
+  js: ['cosmetic-content.js'],
+  matches: ['http://*/*', 'https://*/*'],
+});
+
 export function originToExcludeMatch(origin) {
   const url = new URL(origin);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
@@ -50,8 +57,21 @@ export function getExcludeMatchesForSite(siteOrigin, pausedOrigins) {
   return [...excludes].sort();
 }
 
-export function buildScriptDefinitions(sites, pausedOrigins) {
+/**
+ * Content script registrations for the site scripts and, with `cosmetic`, the element hiding
+ * script. Paused origins are excluded from all of them.
+ */
+export function buildScriptDefinitions(sites, pausedOrigins, { cosmetic = false } = {}) {
   const defs = [];
+  if (cosmetic) {
+    defs.push({
+      ...COSMETIC_SCRIPT,
+      excludeMatches: [...new Set(pausedOrigins.map(originToExcludeMatch))].sort(),
+      allFrames: true,
+      runAt: 'document_start',
+      persistAcrossSessions: true,
+    });
+  }
   for (const site of sites) {
     const matches = [site.origin + '/*'];
     const excludeMatches = getExcludeMatchesForSite(site.origin, pausedOrigins);
@@ -82,7 +102,7 @@ export function buildScriptDefinitions(sites, pausedOrigins) {
   return defs;
 }
 
-export async function syncSiteScripts(sites = SITES, api = chrome) {
+export async function syncSiteScripts(sites = SITES, api = chrome, { cosmetic = false } = {}) {
   const rules = await api.declarativeNetRequest.getDynamicRules();
   const pausedSet = new Set();
   for (const rule of rules) {
@@ -90,7 +110,7 @@ export async function syncSiteScripts(sites = SITES, api = chrome) {
     if (origin) pausedSet.add(origin);
   }
   const pausedOrigins = [...pausedSet].sort();
-  const desired = buildScriptDefinitions(sites, pausedOrigins);
+  const desired = buildScriptDefinitions(sites, pausedOrigins, { cosmetic });
   const desiredIds = new Set(desired.map((def) => def.id));
 
   const existing = await api.scripting.getRegisteredContentScripts();
