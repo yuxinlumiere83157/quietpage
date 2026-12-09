@@ -17,6 +17,7 @@ pnpm run test                                  # cargo test --locked && node --t
 node tests/fixtures/sites/amazon-au/check.mjs  # Amazon AU fixture, selectors, sanitization
 node tests/fixtures/sites/trademe/check.mjs    # Trade Me fixture and JSON reference cleaner
 node scripts/check-reproducible.mjs            # two independent packages must be byte-identical
+node scripts/check-docs-counts.mjs             # README and CHANGELOG numbers match the build
 ```
 
 `pnpm run test` covers:
@@ -26,7 +27,9 @@ node scripts/check-reproducible.mjs            # two independent packages must b
 - **Runtime logic.** The JSON cleaner, the response reader, site pause synchronisation, scoped exceptions, and the Trade Me and Amazon AU rule definitions.
 - **Pure logic of the browser harnesses.** Statistics, argument parsing, fixture generators.
 
-CI runs these on Ubuntu, macOS and Windows, followed by the production build, the budget check and the reproducibility check.
+CI runs these on Ubuntu, macOS and Windows, followed by the production build, the budget check, the documentation count check and the reproducibility check.
+
+`check-docs-counts.mjs` compares the rule and domain counts and the pinned list versions in `README.md` and `README.zh-CN.md`, and the newest rule count in `CHANGELOG.md`, with `dist/anti_ad.json` and `target/compile-report.json`. A change that refreshes the block lists therefore has to update both READMEs and add a changelog entry in the same pull request.
 
 ## Browser smoke tests
 

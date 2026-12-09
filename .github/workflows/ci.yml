@@ -49,5 +49,8 @@ jobs:
       - name: Production build and budget check
         run: pnpm run build
 
+      - name: README and CHANGELOG numbers match the built ruleset
+        run: node scripts/check-docs-counts.mjs
+
       - name: Reproducible packaging (two independent builds must be byte-identical)
         run: node scripts/check-reproducible.mjs
