@@ -1,6 +1,8 @@
 //! Command-line entry point: argument parsing and file I/O only.
 
-use domain_compiler::{CompileError, SourceText, compile_with_report, parse_scoped_exceptions};
+use domain_compiler::{
+    CompileError, SourceText, compile_cosmetic, compile_with_report, parse_scoped_exceptions,
+};
 use std::{
     ffi::OsString,
     fs,
@@ -8,13 +10,13 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str =
-    "usage: domain-compiler [--exceptions PATH] [--report PATH] INPUT [INPUT...] OUTPUT";
+const USAGE: &str = "usage: domain-compiler [--exceptions PATH] [--report PATH] [--cosmetic PATH] INPUT [INPUT...] OUTPUT";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     exceptions: Option<PathBuf>,
     report: Option<PathBuf>,
+    cosmetic: Option<PathBuf>,
     inputs: Vec<PathBuf>,
     output: PathBuf,
 }
@@ -37,12 +39,15 @@ fn take_path(
 fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileError> {
     let mut exceptions = None;
     let mut report = None;
+    let mut cosmetic = None;
     let mut positional = Vec::new();
     while let Some(arg) = raw.next() {
         if arg == "--exceptions" {
             take_path("--exceptions", &mut exceptions, &mut raw)?;
         } else if arg == "--report" {
             take_path("--report", &mut report, &mut raw)?;
+        } else if arg == "--cosmetic" {
+            take_path("--cosmetic", &mut cosmetic, &mut raw)?;
         } else {
             positional.push(PathBuf::from(arg));
         }
@@ -55,6 +60,7 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
     Ok(Args {
         exceptions,
         report,
+        cosmetic,
         inputs: positional,
         output,
     })
@@ -122,8 +128,19 @@ fn run() -> Result<(), CompileError> {
         None => Vec::new(),
     };
 
-    let compiled = compile_with_report(&sources, &exceptions)?;
+    let mut compiled = compile_with_report(&sources, &exceptions)?;
     let serialize = |error| CompileError::Serialize { error };
+    if let Some(path) = &args.cosmetic {
+        let cosmetic = compile_cosmetic(&sources);
+        let mut bytes = serde_json::to_vec(&cosmetic.rules).map_err(serialize)?;
+        bytes.push(b'\n');
+        write_atomically(path, &bytes)?;
+        println!(
+            "Compiled {} element hiding selectors",
+            cosmetic.report.output.generic_selectors + cosmetic.report.output.site_selectors
+        );
+        compiled.report.cosmetic = Some(cosmetic.report);
+    }
     write(
         &args.output,
         &serde_json::to_vec(&compiled.rules).map_err(serialize)?,
@@ -166,6 +183,8 @@ mod tests {
             "b.txt",
             "--exceptions",
             "e.json",
+            "--cosmetic",
+            "c.json",
             "out.json",
         ])
         .unwrap();
@@ -174,6 +193,7 @@ mod tests {
             Args {
                 exceptions: Some("e.json".into()),
                 report: Some("r.json".into()),
+                cosmetic: Some("c.json".into()),
                 inputs: vec!["a.txt".into(), "b.txt".into()],
                 output: "out.json".into(),
             }

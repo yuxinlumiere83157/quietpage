@@ -841,6 +841,7 @@ fn rejects_invalid_scoped_exceptions() {
     }
 }
 
+mod cosmetic_properties;
 mod properties;
 
 mod typed {
