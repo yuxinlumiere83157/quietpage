@@ -24,12 +24,15 @@ Site rules require two independent signals before hiding anything, so ordinary e
 
 ## Install
 
-Quietpage is not published in the Chrome Web Store. To use it, build it (see below) and load it unpacked:
+Quietpage is not published in the Chrome Web Store. It is distributed as a ZIP on the [Releases](https://github.com/yuxinlumiere83157/quietpage/releases) page and loaded unpacked:
 
-1. Copy `dist/` (or unzip a package built with `pnpm run package:candidate`) to a permanent folder.
-2. Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked** and select that folder.
+1. Download `quietpage-X.Y.Z.zip` and `quietpage-X.Y.Z.sha256` from the latest release, and check the download with `shasum -a 256 -c quietpage-X.Y.Z.sha256` (on Windows: `certutil -hashfile quietpage-X.Y.Z.zip SHA256` and compare with the file).
+2. Unzip it to a permanent folder.
+3. Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked** and select that folder.
 
-To update, quit the browser, replace the files in the same folder (keep the folder so the extension ID and pause settings are kept), start the browser and click **Reload** on the Quietpage card. A restart alone can leave the previous static ruleset active.
+To build from source instead, follow [Build](#build) and use `dist/`, or unzip the package built with `pnpm run package:candidate`.
+
+To update, quit the browser, replace the files in the same folder with the new release (keep the folder so the extension ID and pause settings are kept), start the browser and click **Reload** on the Quietpage card. A restart alone can leave the previous static ruleset active.
 
 ## Build
 
