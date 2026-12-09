@@ -6,7 +6,7 @@
 // element with a data-name attribute, in the page and in a cross-site frame:
 // - cosmetic.test: generic and site rules, exception, exclusion, elements and classes added while
 //   the page loads and after it loaded;
-// - generic.test ($generichide) and elem.test ($elemhide);
+// - generic.test ($generichide), elem.test ($elemhide) and doc.test ($document);
 // - cosmetic.test paused from the popup, then resumed;
 // - the list switched off and on in the options page (element hiding and network rule).
 //
@@ -50,8 +50,9 @@ const SCENARIOS = {
   },
   // $generichide: only the site rule for generic.test; the frame is another site.
   'generic.test': {page: expect(PAGE_NAMES, ['site-only']), frame: FRAME_HIDES},
-  // $elemhide: nothing in the page.
+  // $elemhide and $document: nothing in the page.
   'elem.test': {page: expect(PAGE_NAMES, []), frame: FRAME_HIDES},
+  'doc.test': {page: expect(PAGE_NAMES, []), frame: FRAME_HIDES},
 };
 
 async function buildFixtureExtension(work) {

@@ -6,8 +6,9 @@
 //! - `~a.test` in the domain list: not on that site (for a generic rule, an
 //!   exception on that site);
 //! - `a.test#@#selector` and `#@#selector`: element hiding exceptions;
-//! - `@@||host^$generichide` / `$elemhide` and `@@$generichide,domain=a.test|b.test`:
-//!   no generic rules, or no hiding at all, on pages of those sites.
+//! - `@@||host^$generichide` / `$elemhide` / `$document` and
+//!   `@@$generichide,domain=a.test|b.test`: no generic rules, or no hiding at
+//!   all, on pages of those sites.
 //!
 //! Extended syntax (`#?#`, `:has-text()`, …) is counted as
 //! [`SkipReason::Procedural`], script and style injection (`#$#`, `#%#`,
@@ -125,7 +126,9 @@ fn parse_domain_list(text: &str, separator: char) -> DomainList {
     list
 }
 
-/// Classifies `@@…$generichide` / `$elemhide` lines. `None` for every other line.
+/// Classifies `@@…$generichide` / `$elemhide` / `$document` lines. `None` for
+/// every other line. `$document` turns off all blocking on the page, so it
+/// turns off element hiding as well.
 fn classify_page_exception(
     line: &str,
 ) -> Option<Result<(PageException, BTreeSet<Domain>), SkipReason>> {
@@ -136,12 +139,12 @@ fn classify_page_exception(
     let mut other = false;
     for option in options.split(',') {
         match option {
-            "elemhide" | "ehide" => kind = Some(PageException::ElemHide),
+            "elemhide" | "ehide" | "document" | "doc" => kind = Some(PageException::ElemHide),
             "generichide" | "ghide" => {
                 kind.get_or_insert(PageException::GenericHide);
             }
             // Other page-level options on the same line do not narrow it.
-            "genericblock" | "document" | "doc" => {}
+            "genericblock" => {}
             _ => match option.strip_prefix("domain=") {
                 Some(list) => domains = Some(list),
                 None => other = true,
@@ -226,7 +229,7 @@ pub struct CosmeticRules {
     pub sites: BTreeMap<String, SiteRules>,
     /// Sites where generic rules do not apply (`$generichide`).
     pub generic_hide: BTreeSet<String>,
-    /// Sites where no element is hidden (`$elemhide`).
+    /// Sites where no element is hidden (`$elemhide`, `$document`).
     pub elem_hide: BTreeSet<String>,
 }
 
@@ -240,7 +243,7 @@ pub struct CosmeticSourceReport {
     pub hide_lines: u64,
     /// `#@#` lines with at least one compiled selector.
     pub unhide_lines: u64,
-    /// Compiled `$generichide` and `$elemhide` exception lines.
+    /// Compiled `$generichide`, `$elemhide` and `$document` exception lines.
     pub page_exception_lines: u64,
     /// Sum of `skipped`.
     pub skipped_total: u64,
@@ -742,6 +745,24 @@ mod tests {
             compile("@@||a.test^$third-party").report.sources[0].skipped_total,
             0,
             "network exception"
+        );
+    }
+
+    #[test]
+    fn document_exceptions_turn_off_element_hiding() {
+        let compiled = compile(
+            "@@||a.test^$document\n@@||b.test^$doc,generichide\n@@||c.test^$document,subdocument\n",
+        );
+        assert_eq!(
+            compiled.rules.elem_hide,
+            BTreeSet::from(["a.test", "b.test"].map(String::from))
+        );
+        assert_eq!(compiled.report.sources[0].page_exception_lines, 2);
+        assert_eq!(
+            compiled.report.sources[0]
+                .skipped
+                .get(SkipReason::UnsupportedOption),
+            1
         );
     }
 

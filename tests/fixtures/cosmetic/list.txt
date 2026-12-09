@@ -27,3 +27,4 @@ cosmetic.test##+js(noop)
 ! Page-level exceptions.
 @@||generic.test^$generichide
 @@||elem.test^$elemhide
+@@||doc.test^$document

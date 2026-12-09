@@ -2,7 +2,7 @@
 //! the network rule property tests.
 //!
 //! Each case is a random list of hiding rules, exclusions, exceptions and
-//! `$generichide` / `$elemhide` lines over a small set of hosts and selectors,
+//! `$generichide` / `$elemhide` / `$document` lines over a small set of hosts and selectors,
 //! so rules for parents, children and siblings collide often. Invariants:
 //!
 //! 1. shuffling the lines yields byte-identical output;
@@ -53,6 +53,7 @@ enum Rule {
     },
     GenericHide(&'static str),
     ElemHide(&'static str),
+    Document(&'static str),
 }
 
 fn pick_sites(rng: &mut Rng, max: usize) -> Vec<&'static str> {
@@ -67,7 +68,8 @@ fn random_rules(rng: &mut Rng, size: usize) -> Vec<Rule> {
     (0..size)
         .map(|_| match rng.below(20) {
             0 => Rule::GenericHide(HOSTS[rng.below(HOSTS.len())]),
-            1 => Rule::ElemHide(HOSTS[rng.below(HOSTS.len())]),
+            1 if rng.chance(50) => Rule::ElemHide(HOSTS[rng.below(HOSTS.len())]),
+            1 => Rule::Document(HOSTS[rng.below(HOSTS.len())]),
             2..=4 => Rule::Allow {
                 sites: if rng.chance(20) {
                     Vec::new()
@@ -115,6 +117,7 @@ fn render(rule: &Rule) -> String {
         }
         Rule::GenericHide(site) => format!("@@||{site}^$generichide"),
         Rule::ElemHide(site) => format!("@@||{site}^$elemhide"),
+        Rule::Document(site) => format!("@@||{site}^$document"),
     }
 }
 
@@ -156,9 +159,9 @@ fn expected_hidden(
         Some((true, id)) => ids.contains(&id),
         Some((false, class)) => classes.contains(&class),
     };
-    let elem_hide = rules
-        .iter()
-        .any(|rule| matches!(rule, Rule::ElemHide(site) if within(host, site)));
+    let elem_hide = rules.iter().any(
+        |rule| matches!(rule, Rule::ElemHide(site) | Rule::Document(site) if within(host, site)),
+    );
     let generic_hide = rules
         .iter()
         .any(|rule| matches!(rule, Rule::GenericHide(site) if within(host, site)));
