@@ -5,24 +5,24 @@ import https from 'node:https';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { findList, rawFileUrl, readLock } from './lists-lock.mjs';
+
+// The pinned versions live in lists.lock.json (see scripts/lists-lock.mjs).
+export const LISTS_LOCK = readLock();
+const ANTI_AD_LIST = findList(LISTS_LOCK, 'anti-ad');
+const EASYLIST_LIST = findList(LISTS_LOCK, 'easylist');
+if (ANTI_AD_LIST.files.length !== 1) throw new Error('lists.lock.json: anti-ad must pin exactly one file');
 
 export const ANTI_AD = Object.freeze({
-  url: 'https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/3c730d21fb1e88f810c6c481f34300bbd2e06891/anti-ad-domains.txt',
-  sha256: 'd8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878',
+  url: rawFileUrl(ANTI_AD_LIST, ANTI_AD_LIST.files[0].path),
+  sha256: ANTI_AD_LIST.files[0].sha256,
 });
 
-export const EASYLIST_LIVE_URL = 'https://easylist.to/easylist/easylist.txt';
-export const EASYLIST_COMMIT = 'ac87e309989b4208be82475803f0d5fbb4fd4e98';
-export const EASYLIST_PARTS = Object.freeze([
-  Object.freeze(['easylist/easylist_adservers.txt', '06ed739528f32f1cf157f0b9d5a808c5a0bb8e3b74ae1b95b099810af7377289']),
-  Object.freeze(['easylist/easylist_thirdparty.txt', '9abadba5b81a2521df6e8171d63b1b259e5776969c7b767ce188c71078f6cb5b']),
-  Object.freeze(['easylist/easylist_specific_block.txt', '11eb54ddfbdb195188dbc57bc9c0272fca613929e6e4ce159ecad81eec520efc']),
-  Object.freeze(['easylist_adult/adult_adservers.txt', '0061e05d59f428f4abaee0d5a9b010a2a200b0f7202da68b23397cf048986be9']),
-  Object.freeze(['easylist_adult/adult_thirdparty.txt', '20698d9e841fca2cd5b2bc6204142e9aac39e2d576a57a3494373d4a0acf22c7']),
-  Object.freeze(['easylist_adult/adult_specific_block.txt', '5ed5f87390c60acb2873f695fd3f4c3259f23eabcba9c4801559507d536b8c41']),
-  Object.freeze(['easylist/easylist_allowlist.txt', 'bde64b1d292b91dfe5769e1adacad7a43179b76647a159cbc1e8a852de6782ea']),
-  Object.freeze(['easylist_adult/adult_allowlist.txt', '79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84']),
-]);
+export const EASYLIST_LIVE_URL = EASYLIST_LIST.source;
+export const EASYLIST_COMMIT = EASYLIST_LIST.commit;
+export const EASYLIST_PARTS = Object.freeze(
+  EASYLIST_LIST.files.map(file => Object.freeze([file.path, file.sha256])),
+);
 
 function printUsage(log = console.log) {
   log(`Usage: node scripts/restore-domains.mjs [options]
@@ -90,7 +90,7 @@ export async function fetchAndVerifySnapshots(options = {}) {
   const easyListCommit = options.easyListCommit ?? EASYLIST_COMMIT;
   const easyListParts = options.easyListParts ?? EASYLIST_PARTS;
   const easyListBaseUrl =
-    options.easyListBaseUrl ?? `https://raw.githubusercontent.com/easylist/easylist/${easyListCommit}`;
+    options.easyListBaseUrl ?? `https://raw.githubusercontent.com/${EASYLIST_LIST.repository}/${easyListCommit}`;
 
   const antiAdBytes = toBuffer(await fetchBytes(antiAd.url), 'anti-ad-domains.txt');
   verifySha256(antiAdBytes, antiAd.sha256, 'anti-ad-domains.txt');

@@ -1,0 +1,107 @@
+name: Refresh block lists
+
+# Once a week (or when run manually) checks whether anti-AD or EasyList changed upstream.
+# If they did, it moves the pins in lists.lock.json, bumps the patch version, updates the
+# READMEs and the changelog, runs every check and opens (or updates) a pull request.
+# Pull requests opened with the workflow token do not start CI, so the checks run here,
+# before the pull request is opened. Merging the pull request publishes the release.
+# See docs/releasing.md.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      open_pull_request:
+        description: Open or update the pull request (off runs the checks only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-lists
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: refresh and open a pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BRANCH: chore/refresh-lists
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install (zero runtime dependencies, lockfile only)
+        run: pnpm install --frozen-lockfile
+
+      - name: Update pins, counts, version and changelog
+        id: update
+        run: |
+          node scripts/update-lists.mjs --summary-file "$RUNNER_TEMP/summary.md"
+          if [ -f "$RUNNER_TEMP/summary.md" ]; then cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Full unit tests (Rust + Node)
+        if: steps.update.outputs.changed == 'true'
+        run: pnpm run test
+
+      # The unit tests overwrite target/compile-report.json, so build again before the count check.
+      - name: Production build, budget and documentation counts
+        if: steps.update.outputs.changed == 'true'
+        run: pnpm run build && node scripts/check-docs-counts.mjs
+
+      - name: Reproducibility check
+        if: steps.update.outputs.changed == 'true'
+        run: node scripts/check-reproducible.mjs
+
+      - name: Open or update the pull request
+        if: steps.update.outputs.changed == 'true' && inputs.open_pull_request != false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          total=$(node -p "require('./dist/anti_ad.json').length.toLocaleString('en-US')")
+          title="chore: update block lists ($total rules)"
+          {
+            echo "Updates the pinned block lists and prepares version $VERSION. Merging publishes the release."
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "### Checks"
+            echo
+            echo "Passed in [this workflow run]($RUN_URL) before the pull request was opened:"
+            echo
+            echo "- \`pnpm run test\` (Rust and Node unit tests)"
+            echo "- \`pnpm run build\` (production build and budget check)"
+            echo "- \`node scripts/check-docs-counts.mjs\`"
+            echo "- \`node scripts/check-reproducible.mjs\`"
+          } > "$RUNNER_TEMP/body.md"
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add lists.lock.json package.json CHANGELOG.md README.md README.zh-CN.md
+          git commit -m "$title"
+          # The branch only ever holds the latest refresh, so it is replaced on every run.
+          git push --force origin "$BRANCH"
+
+          existing=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

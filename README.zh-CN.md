@@ -24,12 +24,15 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 
 ## 安装
 
-Quietpage 没有发布到 Chrome 应用商店。使用前需要先构建（见下文），再以开发者模式加载：
+Quietpage 没有发布到 Chrome 应用商店，而是以 ZIP 的形式发布在 [Releases](https://github.com/yuxinlumiere83157/quietpage/releases) 页面，以开发者模式加载：
 
-1. 把 `dist/`（或用 `pnpm run package:candidate` 生成的 ZIP 解压后的内容）复制到一个固定的文件夹。
-2. 打开 `chrome://extensions`（或 `edge://extensions`），开启**开发者模式**，点击**加载已解压的扩展程序**，选择该文件夹。
+1. 从最新版本下载 `quietpage-X.Y.Z.zip` 和 `quietpage-X.Y.Z.sha256`，用 `shasum -a 256 -c quietpage-X.Y.Z.sha256` 校验下载的文件（Windows 上用 `certutil -hashfile quietpage-X.Y.Z.zip SHA256`，再与文件内容对比）。
+2. 解压到一个固定的文件夹。
+3. 打开 `chrome://extensions`（或 `edge://extensions`），开启**开发者模式**，点击**加载已解压的扩展程序**，选择该文件夹。
 
-更新时：先退出浏览器，在同一个文件夹里替换文件（保留文件夹，扩展 ID 和暂停设置才会保留），然后启动浏览器，在 Quietpage 卡片上点击**重新加载**。只重启浏览器有可能继续使用旧的静态规则集。
+也可以从源码构建：按[构建](#构建)一节操作后使用 `dist/`，或解压 `pnpm run package:candidate` 生成的 ZIP。
+
+更新时：先退出浏览器，在同一个文件夹里用新版本替换文件（保留文件夹，扩展 ID 和暂停设置才会保留），然后启动浏览器，在 Quietpage 卡片上点击**重新加载**。只重启浏览器有可能继续使用旧的静态规则集。
 
 ## 构建
 
@@ -76,6 +79,6 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 拦截名单不包含在仓库中，而是在构建时下载，并保留各自的许可证：
 
 - **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `3c730d21fb1e88f810c6c481f34300bbd2e06891`，SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`。
-- **EasyList**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `ac87e309989b4208be82475803f0d5fbb4fd4e98`，八个名单分片在 [scripts/restore-domains.mjs](scripts/restore-domains.mjs) 中逐一校验 SHA-256。
+- **EasyList**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `ac87e309989b4208be82475803f0d5fbb4fd4e98`，八个名单分片的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 
 用这些名单构建出的规则文件属于其衍生作品；如果分发构建产物，请遵守上游许可证的条款。

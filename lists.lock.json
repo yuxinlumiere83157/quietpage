@@ -1,0 +1,34 @@
+{
+  "lists": [
+    {
+      "id": "anti-ad",
+      "name": "anti-AD",
+      "repository": "privacy-protection-tools/anti-AD",
+      "license": "MIT",
+      "commit": "3c730d21fb1e88f810c6c481f34300bbd2e06891",
+      "output": "domains.txt",
+      "files": [
+        { "path": "anti-ad-domains.txt", "sha256": "d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878" }
+      ]
+    },
+    {
+      "id": "easylist",
+      "name": "EasyList",
+      "repository": "easylist/easylist",
+      "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
+      "source": "https://easylist.to/easylist/easylist.txt",
+      "commit": "ac87e309989b4208be82475803f0d5fbb4fd4e98",
+      "output": "easylist.txt",
+      "files": [
+        { "path": "easylist/easylist_adservers.txt", "sha256": "06ed739528f32f1cf157f0b9d5a808c5a0bb8e3b74ae1b95b099810af7377289" },
+        { "path": "easylist/easylist_thirdparty.txt", "sha256": "9abadba5b81a2521df6e8171d63b1b259e5776969c7b767ce188c71078f6cb5b" },
+        { "path": "easylist/easylist_specific_block.txt", "sha256": "11eb54ddfbdb195188dbc57bc9c0272fca613929e6e4ce159ecad81eec520efc" },
+        { "path": "easylist_adult/adult_adservers.txt", "sha256": "0061e05d59f428f4abaee0d5a9b010a2a200b0f7202da68b23397cf048986be9" },
+        { "path": "easylist_adult/adult_thirdparty.txt", "sha256": "20698d9e841fca2cd5b2bc6204142e9aac39e2d576a57a3494373d4a0acf22c7" },
+        { "path": "easylist_adult/adult_specific_block.txt", "sha256": "5ed5f87390c60acb2873f695fd3f4c3259f23eabcba9c4801559507d536b8c41" },
+        { "path": "easylist/easylist_allowlist.txt", "sha256": "bde64b1d292b91dfe5769e1adacad7a43179b76647a159cbc1e8a852de6782ea" },
+        { "path": "easylist_adult/adult_allowlist.txt", "sha256": "79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84" }
+      ]
+    }
+  ]
+}

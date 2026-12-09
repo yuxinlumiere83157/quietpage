@@ -24,12 +24,15 @@ Site rules require two independent signals before hiding anything, so ordinary e
 
 ## Install
 
-Quietpage is not published in the Chrome Web Store. To use it, build it (see below) and load it unpacked:
+Quietpage is not published in the Chrome Web Store. It is distributed as a ZIP on the [Releases](https://github.com/yuxinlumiere83157/quietpage/releases) page and loaded unpacked:
 
-1. Copy `dist/` (or unzip a package built with `pnpm run package:candidate`) to a permanent folder.
-2. Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked** and select that folder.
+1. Download `quietpage-X.Y.Z.zip` and `quietpage-X.Y.Z.sha256` from the latest release, and check the download with `shasum -a 256 -c quietpage-X.Y.Z.sha256` (on Windows: `certutil -hashfile quietpage-X.Y.Z.zip SHA256` and compare with the file).
+2. Unzip it to a permanent folder.
+3. Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked** and select that folder.
 
-To update, quit the browser, replace the files in the same folder (keep the folder so the extension ID and pause settings are kept), start the browser and click **Reload** on the Quietpage card. A restart alone can leave the previous static ruleset active.
+To build from source instead, follow [Build](#build) and use `dist/`, or unzip the package built with `pnpm run package:candidate`.
+
+To update, quit the browser, replace the files in the same folder with the new release (keep the folder so the extension ID and pause settings are kept), start the browser and click **Reload** on the Quietpage card. A restart alone can leave the previous static ruleset active.
 
 ## Build
 
@@ -76,6 +79,6 @@ The code in this repository is released under the [MIT License](LICENSE).
 The block lists are not included in the repository; they are downloaded at build time and keep their own licences:
 
 - **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `3c730d21fb1e88f810c6c481f34300bbd2e06891`, SHA-256 `d8271267916e4729b106341d3b8d328d3e7cb8917528681b4ca986612b9ca878`.
-- **EasyList** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ac87e309989b4208be82475803f0d5fbb4fd4e98`; the eight list parts are verified by SHA-256 in [scripts/restore-domains.mjs](scripts/restore-domains.mjs).
+- **EasyList** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ac87e309989b4208be82475803f0d5fbb4fd4e98`; the SHA-256 of each of the eight list parts is pinned in [lists.lock.json](lists.lock.json).
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.
