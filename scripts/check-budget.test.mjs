@@ -718,5 +718,12 @@ describe('checkBudget', () => {
       assert.deepEqual(cosmeticDataErrors(cosmeticData), []);
       assert.deepEqual(cosmeticDataErrors({ ...cosmeticData, elemHide: ['not a host'] }), ['elemHide must be a host array']);
     });
+
+    it('accepts wildcard sites (name.*) in site rules only', () => {
+      const withSites = (sites) => cosmeticDataErrors({ ...cosmeticData, sites });
+      assert.deepEqual(withSites({ 'shop.*': { hide: ['.ad'] }, 'read.shop.*': { hide: ['.ad'] } }), []);
+      assert.deepEqual(withSites({ '*.shop.test': { hide: ['.ad'] } }), ['invalid site entry: *.shop.test']);
+      assert.deepEqual(cosmeticDataErrors({ ...cosmeticData, elemHide: ['shop.*'] }), ['elemHide must be a host array']);
+    });
   });
 });

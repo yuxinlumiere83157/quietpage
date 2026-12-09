@@ -7,6 +7,7 @@
 // - cosmetic.test: generic and site rules, exception, exclusion, elements and classes added while
 //   the page loads and after it loaded;
 // - generic.test ($generichide), elem.test ($elemhide) and doc.test ($document);
+// - a wildcard site rule (wild.*) on wild.test and www.wild.co.uk, not on wild.example.uk;
 // - cosmetic.test paused from the popup, then resumed;
 // - the list switched off and on in the options page (element hiding and network rule).
 //
@@ -31,7 +32,7 @@ const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA
 const FIXTURE_RULESET = 'fixture_hide';
 
 const PAGE_NAMES = ['class', 'id', 'attribute', 'complex', 'complex-outside', 'lookalike', 'exception', 'exclusion',
-  'site', 'site-first', 'site-second', 'site-only', 'procedural', 'content', 'inserted-early', 'class-change',
+  'site', 'site-first', 'site-second', 'site-only', 'wildcard', 'procedural', 'content', 'inserted-early', 'class-change',
   'class-change-early', 'inserted'];
 const FRAME_NAMES = ['frame-class', 'frame-exception', 'frame-content'];
 
@@ -41,6 +42,9 @@ function expect(names, hidden) {
 }
 
 const FRAME_HIDES = expect(FRAME_NAMES, ['frame-class', 'frame-exception']);
+/** What the generic rules hide on a site without site rules, exceptions or exclusions. */
+const GENERIC_HIDDEN = ['class', 'id', 'attribute', 'complex', 'exception', 'exclusion', 'inserted-early',
+  'class-change', 'class-change-early', 'inserted'];
 const NOTHING_HIDDEN = {page: expect(PAGE_NAMES, []), frame: expect(FRAME_NAMES, [])};
 const SCENARIOS = {
   'cosmetic.test': {
@@ -53,6 +57,10 @@ const SCENARIOS = {
   // $elemhide and $document: nothing in the page.
   'elem.test': {page: expect(PAGE_NAMES, []), frame: FRAME_HIDES},
   'doc.test': {page: expect(PAGE_NAMES, []), frame: FRAME_HIDES},
+  // wild.*: a one-label suffix, a known two-label suffix (co.uk), and example.uk, which is not one.
+  'wild.test': {page: expect(PAGE_NAMES, [...GENERIC_HIDDEN, 'wildcard']), frame: FRAME_HIDES},
+  'www.wild.co.uk': {page: expect(PAGE_NAMES, [...GENERIC_HIDDEN, 'wildcard']), frame: FRAME_HIDES},
+  'wild.example.uk': {page: expect(PAGE_NAMES, GENERIC_HIDDEN), frame: FRAME_HIDES},
 };
 
 async function buildFixtureExtension(work) {

@@ -20,6 +20,8 @@ cosmetic.test#@#.qp-allowed-ad
 cosmetic.test##.qp-site-promo
 cosmetic.test##.qp-site-first, div::before, .qp-site-second
 generic.test##.qp-site-only
+! Wildcard site: wild.test, www.wild.co.uk; not wild.example.uk.
+wild.*##.qp-wildcard-ad
 ! Not compiled: procedural and scriptlet rules.
 ##.qp-procedural:has-text(Ad)
 cosmetic.test#?#.qp-procedural:-abp-contains(Ad)

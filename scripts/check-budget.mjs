@@ -526,6 +526,8 @@ export function cosmeticDataErrors(data) {
   const errors = [];
   const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isHost = (value) => typeof value === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value);
+  // Site rules are also keyed by wildcard sites (`name.*`); page exceptions are not.
+  const isSite = (value) => isHost(value) || (typeof value === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.\*$/.test(value));
   if (!isMap(data) || Object.keys(data).sort().join() !== 'elemHide,generic,genericHide,sites') {
     return ['expected { generic, sites, genericHide, elemHide }'];
   }
@@ -545,7 +547,7 @@ export function cosmeticDataErrors(data) {
   } else {
     for (const [host, rules] of Object.entries(sites)) {
       const keys = Object.keys(rules ?? {});
-      if (!isHost(host) || !isMap(rules) || keys.length === 0 ||
+      if (!isSite(host) || !isMap(rules) || keys.length === 0 ||
           keys.some((key) => !['hide', 'allow', 'exclude', 'genericExclude'].includes(key)) ||
           !Object.values(rules).every((list) => isStringArray(list, isHideSelector))) {
         errors.push(`invalid site entry: ${host}`);
