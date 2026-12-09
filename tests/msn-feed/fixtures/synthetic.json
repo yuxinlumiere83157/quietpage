@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "source": "synthetic-placeholder-for-harness-validation",
+  "note": "Clearly labeled synthetic cards used while real MSN DOM capture is pending. Integrators can pass --fixture <path> with real captured card HTML using this same schema.",
+  "cardDimensions": {
+    "width": 300,
+    "height": 250
+  },
+  "cards": {
+    "initial": [
+      {
+        "id": "initial-promoted",
+        "expectedKind": "promoted",
+        "description": "Initial viewport promoted ad card (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card\" data-synthetic=\"true\" data-msn-ad-slot=\"true\"><div class=\"msn-card-media\">Ad Visual</div><div class=\"msn-card-body\"><span class=\"msn-ad-badge\" data-ad-badge=\"true\">Ad</span><h2 class=\"msn-card-title\">Save 40% on Cloud Storage Today</h2><p class=\"msn-card-meta\">Brand Partner</p></div></article>"
+      },
+      {
+        "id": "initial-normal",
+        "expectedKind": "normal",
+        "description": "Initial viewport normal news card (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card\" data-synthetic=\"true\"><div class=\"msn-card-media\">News Photo</div><div class=\"msn-card-body\"><span class=\"msn-publisher\">Reuters</span><h2 class=\"msn-card-title\">Central bank holds interest rates steady</h2><p class=\"msn-card-meta\">12m ago</p></div></article>"
+      },
+      {
+        "id": "counterexample-same-size-video",
+        "expectedKind": "normal",
+        "counterexample": "same-size-video",
+        "description": "Normal video card with identical 300x250 dimensions to promoted card (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card msn-video-card\" data-synthetic=\"true\" data-media-type=\"video\"><div class=\"msn-card-media\">Video 02:14</div><div class=\"msn-card-body\"><span class=\"msn-publisher\">BBC News</span><h2 class=\"msn-card-title\">Highlights from the coastal rail opening</h2><p class=\"msn-card-meta\">Video · 25m ago</p></div></article>"
+      },
+      {
+        "id": "counterexample-sponsored-title",
+        "expectedKind": "normal",
+        "counterexample": "sponsored-in-title",
+        "description": "Normal news card whose headline text contains the word Sponsored (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card\" data-synthetic=\"true\"><div class=\"msn-card-media\">Editorial Photo</div><div class=\"msn-card-body\"><span class=\"msn-publisher\">AP News</span><h2 class=\"msn-card-title\">Watchdog reviews Sponsored content disclosure rules</h2><p class=\"msn-card-meta\">1h ago</p></div></article>"
+      }
+    ],
+    "scroll": [
+      {
+        "id": "appended-promoted",
+        "expectedKind": "promoted",
+        "description": "Scroll-appended promoted ad card (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card\" data-synthetic=\"true\" data-msn-ad-slot=\"true\"><div class=\"msn-card-media\">Ad Visual 2</div><div class=\"msn-card-body\"><span class=\"msn-ad-badge\" data-ad-badge=\"true\">Ad</span><h2 class=\"msn-card-title\">Upgrade to All-Season Tires</h2><p class=\"msn-card-meta\">Auto Direct</p></div></article>"
+      },
+      {
+        "id": "appended-normal",
+        "expectedKind": "normal",
+        "description": "Scroll-appended normal news card (synthetic)",
+        "width": 300,
+        "height": 250,
+        "html": "<article class=\"msn-card\" data-synthetic=\"true\"><div class=\"msn-card-media\">News Photo 2</div><div class=\"msn-card-body\"><span class=\"msn-publisher\">Associated Press</span><h2 class=\"msn-card-title\">Ocean researchers map deep-sea coral ridge</h2><p class=\"msn-card-meta\">40m ago</p></div></article>"
+      }
+    ]
+  },
+  "recycleCases": {
+    "promotedToNormal": {
+      "targetCardId": "initial-promoted",
+      "fromKind": "promoted",
+      "toKind": "normal",
+      "description": "Same DOM host node recycled from promoted card to normal news card",
+      "html": "<article class=\"msn-card\" data-synthetic=\"true\"><div class=\"msn-card-media\">Recycled News Photo</div><div class=\"msn-card-body\"><span class=\"msn-publisher\">Bloomberg</span><h2 class=\"msn-card-title\">Grid storage capacity reaches new quarterly high</h2><p class=\"msn-card-meta\">Just now</p></div></article>"
+    },
+    "normalToPromoted": {
+      "targetCardId": "initial-normal",
+      "fromKind": "normal",
+      "toKind": "promoted",
+      "description": "Same DOM host node recycled from normal news card to promoted ad card",
+      "html": "<article class=\"msn-card\" data-synthetic=\"true\" data-msn-ad-slot=\"true\"><div class=\"msn-card-media\">Recycled Ad Visual</div><div class=\"msn-card-body\"><span class=\"msn-ad-badge\" data-ad-badge=\"true\">Ad</span><h2 class=\"msn-card-title\">Zero-fee Business Checking Offer</h2><p class=\"msn-card-meta\">Finance Partner</p></div></article>"
+    }
+  }
+}

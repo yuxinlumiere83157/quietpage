@@ -1,0 +1,7 @@
+{
+  "id": "trademe",
+  "origin": "https://www.trademe.co.nz",
+  "hideSelectors": [
+    "div.tm-marketplace-search-results_results-gallery > tm-search-results.tm-search-results div.tm-search-results__container > tg-row.tm-search-results__row > tg-col.tm-display-s-listing__cards-flex:has(> tm-sponsored-listings-tag)"
+  ]
+}

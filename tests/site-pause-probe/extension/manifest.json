@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Site Pause Probe",
+  "version": "0.0.2",
+  "permissions": [
+    "declarativeNetRequest",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://probe.test/*",
+    "https://probe.test/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "probe_rules",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  }
+}

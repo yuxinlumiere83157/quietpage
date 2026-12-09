@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Quietpage</title>
+<style>
+:root { color-scheme: light dark; font: 14px/1.55 system-ui, sans-serif }
+body { width: 272px; margin: 0; padding: 18px }
+h1 { font-size: 16px; margin: 0 }
+#origin { display: block; overflow-wrap: anywhere; margin: 6px 0 }
+p { margin: 8px 0 14px }
+button { font: inherit; padding: 6px 12px; cursor: pointer }
+</style></head><body><h1>站点过滤</h1><strong id="origin"></strong>
+<p id="status" role="status">正在读取当前站点…</p>
+<button hidden id="toggle" type="button"></button>
+<script type="module" src="popup.js"></script></body></html>

@@ -1,0 +1,11 @@
+{
+  "id": "demo",
+  "origin": "http://filter-demo.localhost",
+  "thirdParty": "127.0.0.1",
+  "blockPath": "/sponsor.gif",
+  "jsonPath": "/feed.json",
+  "arrayKey": "items",
+  "itemKey": "type",
+  "itemValue": "ad",
+  "hideClass": "filter-lab-card"
+}

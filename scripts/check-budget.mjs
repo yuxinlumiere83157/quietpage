@@ -1,0 +1,523 @@
+import { realpathSync } from 'node:fs';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { posix, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const BASE_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab']);
+const SCRIPTED_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'scripting']);
+const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
+  'content_scripts',
+  'optional_permissions',
+  'optional_host_permissions',
+  'web_accessible_resources',
+  'devtools_page',
+  'options_page',
+  'options_ui',
+  'side_panel',
+  'sandbox',
+];
+const SCRIPT_OR_STYLE_EXTS = new Set(['.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
+const POPUP_MAX_BYTES = 8192;
+const BACKGROUND_MAX_BYTES = 8192;
+const SITE_ASSET_MAX_BYTES = 16384;
+
+/**
+ * Recursively collect all files under `dir`, returning `{ relPath, size, fullPath }` sorted by `relPath`.
+ * `relPath` uses POSIX forward slashes relative to `dir`.
+ */
+async function collectFiles(dir, base = dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const fullPath = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectFiles(fullPath, base)));
+    } else if (entry.isFile()) {
+      const info = await stat(fullPath);
+      const relPath = relative(base, fullPath).split('\\').join('/');
+      files.push({ relPath, size: info.size, fullPath });
+    }
+  }
+  return files.sort((a, b) => a.relPath.localeCompare(b.relPath));
+}
+
+function normalizeResourcePath(rawPath) {
+  if (typeof rawPath !== 'string' || rawPath.length === 0) return null;
+  const normalized = posix.normalize(rawPath.replaceAll('\\', '/')).replace(/^\/+/, '');
+  if (normalized === '..' || normalized.startsWith('../') || posix.isAbsolute(rawPath)) {
+    return null;
+  }
+  return normalized;
+}
+
+function isWildcardHostPermission(pattern) {
+  if (typeof pattern !== 'string') return false;
+  if (
+    pattern === '<all_urls>' ||
+    pattern === '*://*/*' ||
+    pattern === 'http://*/*' ||
+    pattern === 'https://*/*'
+  ) {
+    return true;
+  }
+  const match = /^([^:]+):\/\/([^/]+)(\/.*)?$/.exec(pattern);
+  if (!match) return false;
+  const [, scheme, host] = match;
+  return scheme.includes('*') || host.includes('*');
+}
+
+const MODULE_SERVICE_WORKER_RE = /^background\.js(?:\?v=[0-9a-f]{8})?$/;
+
+function isExactModuleBackground(background) {
+  if (background === null || typeof background !== 'object' || Array.isArray(background)) {
+    return false;
+  }
+  const keys = Object.keys(background);
+  return (
+    keys.length === 2 &&
+    typeof background.service_worker === 'string' &&
+    MODULE_SERVICE_WORKER_RE.test(background.service_worker) &&
+    background.type === 'module'
+  );
+}
+
+/**
+ * Read enabled production site descriptors from `rulesDir/*.json`.
+ * Ignores `demo` and any site ID listed in `disabledIds`.
+ */
+export async function loadEnabledSites(rulesDir, disabledIds = []) {
+  const disabled = new Set(disabledIds);
+  const entries = await readdir(rulesDir, { withFileTypes: true });
+  const ruleFiles = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+    .map((entry) => entry.name)
+    .sort();
+
+  const sites = [];
+  for (const file of ruleFiles) {
+    const raw = JSON.parse(await readFile(resolve(rulesDir, file), 'utf8'));
+    if (
+      raw === null ||
+      typeof raw !== 'object' ||
+      Array.isArray(raw) ||
+      typeof raw.id !== 'string' ||
+      raw.id.length === 0 ||
+      typeof raw.origin !== 'string' ||
+      raw.origin.length === 0
+    ) {
+      throw new Error(`Invalid site rule file: ${file}`);
+    }
+    if (raw.id === 'demo' || disabled.has(raw.id)) {
+      continue;
+    }
+    const hasJs =
+      (Array.isArray(raw.jsonRules) && raw.jsonRules.length > 0) ||
+      (typeof raw.jsonPath === 'string' && raw.jsonPath.length > 0) ||
+      (Array.isArray(raw.shadowCardFilters) && raw.shadowCardFilters.length > 0);
+    const hasCss =
+      (typeof raw.hideClass === 'string' && raw.hideClass.length > 0) ||
+      (Array.isArray(raw.hideClasses) && raw.hideClasses.length > 0) ||
+      (Array.isArray(raw.hideSelectors) && raw.hideSelectors.length > 0);
+    const hasDnr =
+      (Array.isArray(raw.blockRules) && raw.blockRules.length > 0) ||
+      (typeof raw.thirdParty === 'string' && raw.thirdParty.length > 0);
+
+    sites.push({
+      id: raw.id,
+      origin: raw.origin,
+      hasJs,
+      hasCss,
+      hasDnr,
+    });
+  }
+  return sites;
+}
+
+/**
+ * Validate a built extension directory against the dynamic site-aware production budget.
+ * Returns `{ ok, metrics, errors }`.
+ */
+export async function checkBudget(distDir, options = {}) {
+  const targetDir = resolve(distDir);
+  const sites = Array.isArray(options?.sites) ? options.sites : [];
+  const scriptedSites = sites.filter((site) => Boolean(site?.hasJs || site?.hasCss));
+  const dnrSites = sites.filter((site) => Boolean(site?.hasDnr));
+  const hasScriptedSites = scriptedSites.length > 0;
+  const errors = [];
+
+  let dirStat;
+  try {
+    dirStat = await stat(targetDir);
+  } catch {
+    return {
+      ok: false,
+      metrics: { files: 0, bytes: 0, rules: 0, blockRules: 0, allowRules: 0, requestDomains: 0, jsFiles: 0, cssFiles: 0, backgroundEntries: 0 },
+      errors: [`Distribution directory does not exist: ${targetDir}`],
+    };
+  }
+  if (!dirStat.isDirectory()) {
+    return {
+      ok: false,
+      metrics: { files: 0, bytes: 0, rules: 0, blockRules: 0, allowRules: 0, requestDomains: 0, jsFiles: 0, cssFiles: 0, backgroundEntries: 0 },
+      errors: [`Target path is not a directory: ${targetDir}`],
+    };
+  }
+
+  // Loading an unpacked extension causes Chromium to write its own binary DNR index.
+  const diskFiles = await collectFiles(targetDir);
+  const actualFiles = diskFiles.filter((file) =>
+    !/^_metadata\/generated_indexed_rulesets\/_ruleset[0-9]+$/.test(file.relPath)
+  );
+  const fileMap = new Map(actualFiles.map((f) => [f.relPath, f]));
+  const totalBytes = actualFiles.reduce((sum, f) => sum + f.size, 0);
+
+  let jsFiles = 0;
+  let cssFiles = 0;
+  for (const file of actualFiles) {
+    const lower = file.relPath.toLowerCase();
+    if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) jsFiles++;
+    if (lower.endsWith('.css')) cssFiles++;
+  }
+
+  const manifestEntry = fileMap.get('manifest.json');
+  if (!manifestEntry) {
+    errors.push('Missing required file: manifest.json');
+    return {
+      ok: false,
+      metrics: {
+        files: actualFiles.length,
+        bytes: totalBytes,
+        rules: 0,
+        blockRules: 0,
+        allowRules: 0,
+        requestDomains: 0,
+        jsFiles,
+        cssFiles,
+        backgroundEntries: 0,
+      },
+      errors,
+    };
+  }
+
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(manifestEntry.fullPath, 'utf8'));
+  } catch (err) {
+    errors.push(`Invalid manifest.json: ${err.message}`);
+    return {
+      ok: false,
+      metrics: {
+        files: actualFiles.length,
+        bytes: totalBytes,
+        rules: 0,
+        blockRules: 0,
+        allowRules: 0,
+        requestDomains: 0,
+        jsFiles,
+        cssFiles,
+        backgroundEntries: 0,
+      },
+      errors,
+    };
+  }
+
+  // Check permissions for expansion
+  const allowedPermissions = hasScriptedSites
+    ? SCRIPTED_ALLOWED_PERMISSIONS
+    : BASE_ALLOWED_PERMISSIONS;
+  const permissions = Array.isArray(manifest.permissions) ? manifest.permissions : [];
+  for (const perm of permissions) {
+    if (!allowedPermissions.has(perm)) {
+      errors.push(`Permission expansion not allowed: ${perm}`);
+    }
+  }
+  if (hasScriptedSites && !permissions.includes('scripting')) {
+    errors.push('Enabled site scripts/styles require scripting permission');
+  }
+
+  // Check always-forbidden manifest fields (content_scripts is forbidden in both states)
+  for (const key of ALWAYS_FORBIDDEN_MANIFEST_KEYS) {
+    const val = manifest[key];
+    if (val === undefined) continue;
+    if (!hasScriptedSites && Array.isArray(val) && val.length === 0) continue;
+    if (key === 'optional_permissions' || key === 'optional_host_permissions') {
+      errors.push(`Permission expansion not allowed in manifest.${key}`);
+    } else {
+      errors.push(`Disallowed manifest field in production baseline: ${key}`);
+    }
+  }
+
+  // Check background & host_permissions according to state
+  let backgroundEntries = manifest.background !== undefined ? 1 : 0;
+  const expectedFiles = new Set(['manifest.json']);
+  const expectedJsFiles = new Set();
+  const expectedCssFiles = new Set();
+
+  if (!hasScriptedSites) {
+    if (manifest.background !== undefined) {
+      errors.push('Background entry is not allowed in production manifest');
+    }
+    const hostPerms = manifest.host_permissions;
+    if (hostPerms !== undefined && !(Array.isArray(hostPerms) && hostPerms.length === 0)) {
+      errors.push('Permission expansion not allowed in manifest.host_permissions');
+    }
+  } else {
+    // State B: exact module service worker + bounded background.js/pause-sync.js
+    if (!isExactModuleBackground(manifest.background)) {
+      errors.push("manifest.background must be { service_worker: 'background.js', type: 'module' }");
+    }
+    for (const path of ['background.js', 'pause-sync.js']) {
+      expectedFiles.add(path);
+      expectedJsFiles.add(path);
+      if (!fileMap.has(path)) {
+        errors.push(`Missing required background file: ${path}`);
+      }
+    }
+    const backgroundBytes =
+      (fileMap.get('background.js')?.size || 0) + (fileMap.get('pause-sync.js')?.size || 0);
+    if (backgroundBytes > BACKGROUND_MAX_BYTES) {
+      errors.push(`Background scripts exceed 8 KiB budget: ${backgroundBytes} bytes`);
+    }
+
+    // State B: exact host_permissions matching scripted sites' origin + '/*', no wildcards
+    const expectedHosts = [...new Set(scriptedSites.map((site) => `${site.origin}/*`))].sort();
+    const rawHostPerms = manifest.host_permissions;
+    if (!Array.isArray(rawHostPerms)) {
+      errors.push('manifest.host_permissions must be an array for enabled site scripts/styles');
+    } else {
+      const validActualHosts = new Set();
+      for (const pattern of rawHostPerms) {
+        if (typeof pattern !== 'string') {
+          errors.push(`Invalid host_permissions entry: ${JSON.stringify(pattern)}`);
+          continue;
+        }
+        if (isWildcardHostPermission(pattern)) {
+          errors.push(`Wildcard host_permissions pattern not allowed: ${pattern}`);
+        }
+        validActualHosts.add(pattern);
+      }
+      const actualHosts = [...validActualHosts].sort();
+      const expectedHostSet = new Set(expectedHosts);
+      for (const expected of expectedHosts) {
+        if (!validActualHosts.has(expected)) {
+          errors.push(`Missing required host_permissions entry: ${expected}`);
+        }
+      }
+      for (const actual of actualHosts) {
+        if (!expectedHostSet.has(actual)) {
+          errors.push(`Unexpected host_permissions entry not allowed: ${actual}`);
+        }
+      }
+    }
+
+    // State B: per-site JS & CSS files and 16 KiB single-file budgets
+    for (const site of sites) {
+      if (site?.hasJs) {
+        const jsPath = `${site.id}.js`;
+        expectedFiles.add(jsPath);
+        expectedJsFiles.add(jsPath);
+        const jsFile = fileMap.get(jsPath);
+        if (!jsFile) {
+          errors.push(`Missing required site script file: ${jsPath}`);
+        } else if (jsFile.size > SITE_ASSET_MAX_BYTES) {
+          errors.push(`Site script ${jsPath} exceeds 16 KiB budget: ${jsFile.size} bytes`);
+        }
+      }
+      if (site?.hasCss) {
+        const cssPath = `${site.id}.css`;
+        expectedFiles.add(cssPath);
+        expectedCssFiles.add(cssPath);
+        const cssFile = fileMap.get(cssPath);
+        if (!cssFile) {
+          errors.push(`Missing required site stylesheet file: ${cssPath}`);
+        } else if (cssFile.size > SITE_ASSET_MAX_BYTES) {
+          errors.push(`Site stylesheet ${cssPath} exceeds 16 KiB budget: ${cssFile.size} bytes`);
+        }
+      }
+    }
+  }
+
+  const hasPopup = manifest.action?.default_popup === 'popup.html';
+  if (manifest.action?.default_popup !== undefined && !hasPopup) {
+    errors.push('Disallowed manifest field in production baseline: action.default_popup');
+  }
+
+  if (hasPopup) {
+    for (const path of ['popup.html', 'popup.js']) {
+      expectedFiles.add(path);
+      if (path.endsWith('.js')) expectedJsFiles.add(path);
+      if (!fileMap.has(path)) errors.push('Missing popup file: ' + path);
+    }
+    const popupBytes = (fileMap.get('popup.html')?.size || 0) + (fileMap.get('popup.js')?.size || 0);
+    if (popupBytes > POPUP_MAX_BYTES) errors.push('Popup exceeds 8 KiB budget');
+    if (!permissions.includes('activeTab')) errors.push('Popup requires activeTab');
+  } else if (permissions.includes('activeTab')) {
+    errors.push('activeTab requires the site popup');
+  }
+
+  // Verify declared DNR rule resources and count rules / requestDomains
+  const ruleResources = manifest.declarative_net_request?.rule_resources;
+  const declaredDnrPaths = new Set();
+  let ruleCount = 0;
+  let blockRuleCount = 0;
+  let allowRuleCount = 0;
+  const requestDomains = new Set();
+
+  if (!Array.isArray(ruleResources) || ruleResources.length === 0) {
+    errors.push('Missing declarative_net_request.rule_resources in manifest.json');
+  } else {
+    for (const res of ruleResources) {
+      const normPath = normalizeResourcePath(res?.path);
+      if (!normPath) {
+        errors.push(`Invalid DNR resource path: ${JSON.stringify(res?.path)}`);
+        continue;
+      }
+      declaredDnrPaths.add(normPath);
+      expectedFiles.add(normPath);
+      const diskFile = fileMap.get(normPath);
+      if (!diskFile) {
+        errors.push(`Missing DNR resource file on disk: ${normPath}`);
+        continue;
+      }
+      if (!normPath.toLowerCase().endsWith('.json')) {
+        errors.push(`DNR resource must be a .json file: ${normPath}`);
+        continue;
+      }
+      try {
+        const rules = JSON.parse(await readFile(diskFile.fullPath, 'utf8'));
+        if (!Array.isArray(rules)) {
+          errors.push(`DNR resource must be a JSON array: ${normPath}`);
+          continue;
+        }
+        ruleCount += rules.length;
+        const seenIds = new Set();
+        for (const rule of rules) {
+          if (Number.isInteger(rule?.id) && rule.id > 0) {
+            if (seenIds.has(rule.id)) {
+              errors.push(`Duplicate DNR rule ID ${rule.id} in ${normPath}`);
+            }
+            seenIds.add(rule.id);
+          }
+          const actionType = rule?.action?.type;
+          if (actionType === 'block') {
+            blockRuleCount++;
+          } else if (actionType === 'allow') {
+            allowRuleCount++;
+          }
+          const domains = rule?.condition?.requestDomains;
+          if (Array.isArray(domains)) {
+            for (const domain of domains) {
+              if (typeof domain === 'string' && domain.length > 0) {
+                requestDomains.add(domain);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        errors.push(`Invalid DNR JSON in ${normPath}: ${err.message}`);
+      }
+    }
+  }
+
+  for (const site of dnrSites) {
+    const siteDnrPath = `${site.id}.json`;
+    if (!declaredDnrPaths.has(siteDnrPath)) {
+      errors.push(`Missing site DNR resource in declarative_net_request.rule_resources: ${siteDnrPath}`);
+    }
+  }
+
+  // Verify no extra files or scripts/styles exist on disk
+  for (const file of actualFiles) {
+    if (!expectedFiles.has(file.relPath)) {
+      const ext = posix.extname(file.relPath.toLowerCase());
+      if (SCRIPT_OR_STYLE_EXTS.has(ext)) {
+        errors.push(`Extra script/style/document file not allowed: ${file.relPath}`);
+      } else {
+        errors.push(`Unexpected extra file in dist: ${file.relPath}`);
+      }
+    }
+  }
+
+  if (jsFiles > expectedJsFiles.size) {
+    errors.push(`JS file budget exceeded: expected ${expectedJsFiles.size}, found ${jsFiles}`);
+  }
+  if (cssFiles > expectedCssFiles.size) {
+    errors.push(`CSS file budget exceeded: expected ${expectedCssFiles.size}, found ${cssFiles}`);
+  }
+
+  return {
+    ok: errors.length === 0,
+    metrics: {
+      files: actualFiles.length,
+      bytes: totalBytes,
+      rules: ruleCount,
+      blockRules: blockRuleCount,
+      allowRules: allowRuleCount,
+      requestDomains: requestDomains.size,
+      jsFiles,
+      cssFiles,
+      backgroundEntries,
+    },
+    expectedFiles: [...expectedFiles].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ignoredMetadataFiles: diskFiles
+      .filter((file) => /^_metadata\/generated_indexed_rulesets\/_ruleset[0-9]+$/.test(file.relPath))
+      .map((file) => file.relPath)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    errors,
+  };
+}
+
+function formatReport(distDir, result) {
+  const { metrics } = result;
+  return [
+    `Budget check: ${resolve(distDir)}`,
+    `  files: ${metrics.files}`,
+    `  bytes: ${metrics.bytes}`,
+    `  rules: ${metrics.rules} (block: ${metrics.blockRules}, allow: ${metrics.allowRules})`,
+    `  requestDomains: ${metrics.requestDomains}`,
+    `  js: ${metrics.jsFiles}, css: ${metrics.cssFiles}, background: ${metrics.backgroundEntries}`,
+  ].join('\n');
+}
+
+function isEntrypoint(metaUrl) {
+  if (!process.argv[1]) return false;
+  // realpath both sides: macOS tmpdir symlinks vs ESM realpath'd module URL else mismatch silently.
+  const entry = realpathSync(resolve(process.argv[1]));
+  const self = realpathSync(fileURLToPath(metaUrl));
+  return process.platform === 'win32'
+    ? entry.toLowerCase() === self.toLowerCase()
+    : entry === self;
+}
+
+async function main() {
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      'rules-dir': { type: 'string' },
+      disable: { type: 'string', multiple: true, default: [] },
+    },
+  });
+
+  const distArg = positionals[0];
+  const targetDir = distArg ? resolve(process.cwd(), distArg) : resolve(repoRoot, 'dist');
+  const rulesDir = values['rules-dir']
+    ? resolve(process.cwd(), values['rules-dir'])
+    : resolve(repoRoot, 'rules');
+
+  const sites = await loadEnabledSites(rulesDir, values.disable);
+  const result = await checkBudget(targetDir, { sites });
+  console.log(formatReport(targetDir, result));
+  if (!result.ok) {
+    for (const err of result.errors) {
+      console.error(`ERROR: ${err}`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+if (isEntrypoint(import.meta.url)) {
+  await main();
+}

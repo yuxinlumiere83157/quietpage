@@ -1,0 +1,21 @@
+{
+  "name": "quietpage",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node build.mjs --mode prod --domains domains.txt --domains easylist.txt && node scripts/check-budget.mjs dist",
+    "build:demo": "node build.mjs --mode demo --domains domains.txt --domains easylist.txt",
+    "package:candidate": "node scripts/package-candidate.mjs",
+    "test": "cargo test --locked && node --test",
+    "smoke:persistence": "node tests/pause/restart-persistence.mjs --group normal",
+    "smoke:msn:live": "node tests/pause/msn-live.mjs",
+    "smoke:msn": "node tests/pause/smoke.mjs --msn",
+    "smoke:pause": "node tests/pause/smoke.mjs",
+    "perf": "node tests/perf/benchmark.mjs",
+    "smoke": "node build.mjs --mode demo --domains domains.txt --domains easylist.txt && node smoke.mjs"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "amazon_au",
+  "origin": "https://www.amazon.com.au",
+  "hideSelectors": [
+    "div.s-main-slot.s-result-list > div[data-component-type=\"s-search-result\"].AdHolder:has(a.puis-sponsored-label-text)",
+    "div.s-main-slot.s-result-list > div.s-result-item.s-widget:not([data-component-type=\"s-search-result\"]):has([data-component-type=\"s-searchgrid-carousel\"]):has(a.s-widget-sponsored-label-text)",
+    "div.s-main-slot.s-result-list > div.s-result-item.s-widget:not([data-component-type=\"s-search-result\"]):has([data-component-type=\"sbv-video-single-product\"]):has(span.puis-sponsored-label-text)"
+  ]
+}

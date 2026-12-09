@@ -1,0 +1,14 @@
+[
+  {
+    "initiatorDomain": "tokenlon.im",
+    "requestDomain": "aws-v2-cdn.token.im",
+    "resourceTypes": ["image"],
+    "reason": "Allow third-party token icon images on tokenlon.im from aws-v2-cdn.token.im blocked by anti-AD (IMPACT-REPORT 2026-12-07)"
+  },
+  {
+    "initiatorDomain": "faq-ru.kaiten.site",
+    "requestDomain": "files.kaiten.ru",
+    "resourceTypes": ["image"],
+    "reason": "Allow third-party FAQ logo and article images on faq-ru.kaiten.site from files.kaiten.ru blocked by anti-AD (IMPACT-REPORT 2026-12-07)"
+  }
+]

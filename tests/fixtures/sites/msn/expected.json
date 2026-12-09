@@ -1,0 +1,28 @@
+{
+  "configs": {
+    "MeStripeWC/default": {
+      "properties": {
+        "tiles": [
+          {
+            "title": "Outlook.com",
+            "telemetryName": "mail",
+            "logoId": "BB174vsT",
+            "url": "https://outlook.com"
+          },
+          {
+            "title": "Facebook",
+            "telemetryName": "facebooklite2",
+            "logoId": "BBtDidm",
+            "url": "https://www.facebook.com"
+          },
+          {
+            "title": "Microsoft Store",
+            "telemetryName": "store",
+            "logoId": "BB1cG73h",
+            "url": "https://www.microsoft.com/en-nz"
+          }
+        ]
+      }
+    }
+  }
+}

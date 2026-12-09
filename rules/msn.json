@@ -1,0 +1,43 @@
+{
+  "id": "msn",
+  "origin": "https://www.msn.com",
+  "jsonRules": [
+    {
+      "origin": "https://assets.msn.com",
+      "path": "/resolver/api/resolve/v3/config/",
+      "arrayPath": [
+        "configs",
+        "MeStripeWC/default",
+        "properties",
+        "tiles"
+      ],
+      "field": "isAd",
+      "equals": true
+    },
+    {
+      "origin": "https://assets.msn.com",
+      "path": "/resolver/api/resolve/v3/config/",
+      "arrayPath": [
+        "configs",
+        "MeStripeWC/waterfall",
+        "properties",
+        "tiles"
+      ],
+      "field": "isAd",
+      "equals": true
+    }
+  ],
+  "shadowCardFilters": [
+    {
+      "containerPath": [
+        "entry-point",
+        "waterfall-view-feed",
+        "cs-super-container",
+        "cs-responsive-feed-layout"
+      ],
+      "cardSelector": "cs-responsive-card",
+      "hostMatchSelector": "cs-responsive-card[ad]",
+      "shadowMatchSelector": "a.ad-label[data-native-label]"
+    }
+  ]
+}

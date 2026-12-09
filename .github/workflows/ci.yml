@@ -1,0 +1,53 @@
+name: Quietpage CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm version comes from package.json "packageManager" (single source of truth).
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore pinned domain lists (SHA-256 verified)
+        run: node scripts/restore-domains.mjs
+
+      - name: Install (zero runtime dependencies, lockfile only)
+        run: pnpm install --frozen-lockfile
+
+      - name: Full unit tests (Rust + Node)
+        run: pnpm run test
+
+      - name: Amazon AU fixture check
+        run: node tests/fixtures/sites/amazon-au/check.mjs
+
+      - name: Production build and budget check
+        run: pnpm run build
+
+      - name: Reproducible packaging (two independent builds must be byte-identical)
+        run: node scripts/check-reproducible.mjs

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Amazon Australia Search Results · Minimal Sanitized Light-DOM Fixture</title>
+  <style>
+    /* Minimal grid layout matching observed div.s-main-slot.s-result-list (display: grid, 3 cols x 308px) */
+    .s-main-slot.s-result-list {
+      display: grid;
+      grid-template-columns: repeat(3, 308px);
+      gap: 0;
+      width: 924px;
+    }
+    .s-result-item {
+      box-sizing: border-box;
+      width: 308px;
+      min-height: 220px;
+      padding: 12px;
+      border: 1px solid #ddd;
+    }
+    .s-widget {
+      grid-column: 1 / -1;
+      width: 924px;
+      min-height: 120px;
+    }
+  </style>
+</head>
+<body>
+  <!--
+    Sanitization note:
+    - Observed structure retained: div.s-main-slot.s-result-list, div[data-component-type="s-search-result"],
+      grid/card classes including .AdHolder, a.puis-label-popover.puis-sponsored-label-text, span.a-badge-text,
+      and full-width s-widget structures (s-searchgrid-carousel + a.s-widget-sponsored-label-text,
+      sbv-video-single-product + span.puis-sponsored-label-text, plus normal Results/More results/
+      Related searches/Pagination/Need help? widgets).
+    - Sanitized/replaced values: ASINs (TESTASIN001..TESTASIN016), URLs (/dp/TESTASIN0XX with no tracking params),
+      product titles, and prices. No cookies, tokens, CSA IDs, or real seller/account identifiers.
+  -->
+  <div class="s-main-slot s-result-list s-search-results sg-row">
+    <!-- 1. Positive example A: Sponsored search result card (dual signal: .AdHolder + a.puis-sponsored-label-text) -->
+    <div data-asin="TESTASIN001" data-index="3" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 AdHolder sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <div class="a-row a-spacing-micro">
+              <span class="a-declarative" data-action="a-popover">
+                <a href="javascript:void(0)" role="button" class="puis-label-popover puis-sponsored-label-text">
+                  <span class="puis-label-popover-default">
+                    <span class="a-color-secondary" aria-label="View Sponsored information or leave ad feedback">Sponsored</span>
+                  </span>
+                </a>
+              </span>
+            </div>
+            <h2><a href="/dp/TESTASIN001"><span>Synthetic Over-Ear Wireless Headphones Model A</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 34.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Positive example B: Second Sponsored search result card -->
+    <div data-asin="TESTASIN002" data-index="4" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 AdHolder sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <div class="a-row a-spacing-micro">
+              <span class="a-declarative" data-action="a-popover">
+                <a href="javascript:void(0)" role="button" class="puis-label-popover puis-sponsored-label-text">
+                  <span class="puis-label-popover-default">
+                    <span class="a-color-secondary" aria-label="View Sponsored information or leave ad feedback">Sponsored</span>
+                  </span>
+                </a>
+              </span>
+            </div>
+            <h2><a href="/dp/TESTASIN002"><span>Synthetic Noise Cancelling Headphones Model B</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 48.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2b. Positive example C: Full-width Sponsored carousel s-widget (dual signal: s-searchgrid-carousel + a.s-widget-sponsored-label-text) -->
+    <div data-index="5" data-cel-widget="MAIN-FEATURED_ASINS_LIST-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section" data-component-type="s-searchgrid-carousel">
+        <div class="a-row">
+          <h3>Customers frequently viewed</h3>
+          <a href="javascript:void(0)" role="button" class="s-widget-sponsored-label-text"
+             aria-label="View Sponsored information or leave ad feedback">
+            <span class="a-color-secondary">Sponsored</span>
+          </a>
+        </div>
+        <div class="carousel-item">
+          <h2><a href="/dp/TESTASIN009"><span>Synthetic Sponsored Carousel Headphones Model C</span></a></h2>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2c. Positive example D: Full-width Sponsored Brands video single-product s-widget (dual signal: sbv-video-single-product + span.puis-sponsored-label-text) -->
+    <div data-index="6" data-cel-widget="MAIN-VIDEO_SINGLE_PRODUCT-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section" data-component-type="sbv-video-single-product">
+        <span class="sponsored-brand-label-info-desktop">
+          <span class="puis-sponsored-label-text">Sponsored</span>
+        </span>
+        <h2><a href="/dp/TESTASIN010"><span>Synthetic Sponsored Brands Video Headphones Model D</span></a></h2>
+      </div>
+    </div>
+
+    <!-- 3. Negative example A: Adjacent same-size organic card with Amazon's Choice badge -->
+    <div data-asin="TESTASIN003" data-index="7" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-component-type="s-status-badge-component">
+            <span class="a-badge-text">Amazon's Choice</span>
+          </div>
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <h2><a href="/dp/TESTASIN003"><span>Organic Wireless Headphones with Status Badge</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 61.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Negative example B: Same-size organic card whose title literally contains "Sponsored" -->
+    <div data-asin="TESTASIN004" data-index="8" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <h2><a href="/dp/TESTASIN004"><span>Organic Studio Headphones (Not Sponsored Review Edition)</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 32.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Negative example C: Single-signal guard (has .AdHolder only, missing a.puis-sponsored-label-text) -->
+    <div data-asin="TESTASIN005" data-index="9" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 AdHolder sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <h2><a href="/dp/TESTASIN005"><span>Single-Signal Guard Card (AdHolder Class Only)</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 55.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. Negative example D: Single-signal guard (has a.puis-sponsored-label-text only, missing .AdHolder) -->
+    <div data-asin="TESTASIN006" data-index="10" data-component-type="s-search-result"
+         class="sg-col-4-of-4 sg-col-4-of-24 sg-col-4-of-12 s-result-item s-asin sg-col-4-of-16 sg-col s-widget-spacing-small sg-col-4-of-8 sg-col-4-of-20">
+      <div class="a-section a-spacing-base desktop-grid-content-view search-puis-afo-align-t1">
+        <div class="a-section a-spacing-small puis-padding-left-small puis-padding-right-small">
+          <div data-cy="title-recipe" class="a-section a-spacing-none a-spacing-top-small s-title-instructions-style">
+            <a href="javascript:void(0)" role="button" class="puis-label-popover puis-sponsored-label-text">
+              <span class="puis-label-popover-default"><span class="a-color-secondary">Sponsored</span></span>
+            </a>
+            <h2><a href="/dp/TESTASIN006"><span>Single-Signal Guard Card (Label Without AdHolder)</span></a></h2>
+          </div>
+          <div class="a-price"><span class="a-offscreen">NZD 68.00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7. Negative example E: Full-width s-widget without carousel/SBV dual signals -->
+    <div data-index="11" data-cel-widget="search_result_9"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section">
+        <h3>Today's deals</h3>
+        <a href="javascript:void(0)" role="button" class="puis-label-popover puis-sponsored-label-text">
+          <span class="puis-label-popover-default"><span class="a-color-secondary">Sponsored</span></span>
+        </a>
+        <p>Out-of-scope full-width carousel widget (no s-searchgrid-carousel or sbv-video-single-product).</p>
+      </div>
+    </div>
+
+    <!-- 7b. Negative example G: Normal Results header s-widget -->
+    <div data-index="12" data-cel-widget="MAIN-MESSAGING-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section s-messaging-widget-results-header">
+        <h2>Results</h2>
+      </div>
+    </div>
+
+    <!-- 7c. Negative example H: Normal More results header s-widget -->
+    <div data-index="13" data-cel-widget="MAIN-MESSAGING-2"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section s-messaging-widget-results-header">
+        <h2>More results</h2>
+      </div>
+    </div>
+
+    <!-- 7d. Negative example I: Normal Related searches s-widget -->
+    <div data-index="14" data-cel-widget="MAIN-RELATED-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section text-reformulation-widget">
+        <h2>Related searches</h2>
+        <a href="/s?k=bluetooth+headphones">bluetooth headphones</a>
+      </div>
+    </div>
+
+    <!-- 7e. Negative example J: Normal Pagination s-widget -->
+    <div data-index="15" data-cel-widget="MAIN-PAGINATION-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section s-pagination-strip">
+        <a class="s-pagination-next" href="/s?k=wireless+headphones&page=2">Next</a>
+      </div>
+    </div>
+
+    <!-- 7f. Negative example K: Normal Need help? s-widget -->
+    <div data-index="16" data-cel-widget="MAIN-FEEDBACK-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section">
+        <h2>Need help?</h2>
+        <a href="/gp/help/customer/display.html">Visit the help section</a>
+      </div>
+    </div>
+
+    <!-- 7g. Negative example L: Single-signal guard (s-searchgrid-carousel without a.s-widget-sponsored-label-text) -->
+    <div data-index="17" data-cel-widget="MAIN-ORGANIC_CAROUSEL-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section" data-component-type="s-searchgrid-carousel">
+        <h3>Editorial recommendations</h3>
+        <h2><a href="/dp/TESTASIN011"><span>Organic Carousel Headphones (No Sponsored Label)</span></a></h2>
+      </div>
+    </div>
+
+    <!-- 7h. Negative example M: Single-signal guard (sbv-video-single-product without span.puis-sponsored-label-text) -->
+    <div data-index="18" data-cel-widget="MAIN-ORGANIC_VIDEO-1"
+         class="sg-col-4-of-4 sg-col-20-of-24 s-result-item sg-col-16-of-20 s-widget sg-col sg-col-12-of-12">
+      <div class="a-section" data-component-type="sbv-video-single-product">
+        <h2><a href="/dp/TESTASIN012"><span>Organic Video Product Card (No Sponsored Label)</span></a></h2>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Negative example F: Out-of-container card and s-widgets outside div.s-main-slot.s-result-list -->
+  <section class="related-outside-container">
+    <div data-asin="TESTASIN008" data-component-type="s-search-result" class="s-result-item s-asin AdHolder">
+      <a href="javascript:void(0)" role="button" class="puis-label-popover puis-sponsored-label-text">
+        <span class="puis-label-popover-default"><span class="a-color-secondary">Sponsored</span></span>
+      </a>
+      <h2><a href="/dp/TESTASIN008"><span>Out-of-Container Card Must Not Match</span></a></h2>
+    </div>
+
+    <div data-cel-widget="OUTSIDE-CAROUSEL-1" class="s-result-item s-widget">
+      <div class="a-section" data-component-type="s-searchgrid-carousel">
+        <a href="javascript:void(0)" role="button" class="s-widget-sponsored-label-text">
+          <span class="a-color-secondary">Sponsored</span>
+        </a>
+        <h2><a href="/dp/TESTASIN013"><span>Out-of-Container Sponsored Carousel Must Not Match</span></a></h2>
+      </div>
+    </div>
+
+    <div data-cel-widget="OUTSIDE-VIDEO-1" class="s-result-item s-widget">
+      <div class="a-section" data-component-type="sbv-video-single-product">
+        <span class="sponsored-brand-label-info-desktop">
+          <span class="puis-sponsored-label-text">Sponsored</span>
+        </span>
+        <h2><a href="/dp/TESTASIN014"><span>Out-of-Container Sponsored Video Must Not Match</span></a></h2>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

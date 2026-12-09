@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Trade Me Search Results · Minimal Sanitized Light-DOM Fixture</title>
+</head>
+<body>
+  <div class="tm-marketplace-search-results_results-gallery">
+    <tm-search-results class="tm-search-results">
+      <div class="card-on-grey-background ng-star-inserted">
+        <div class="tm-search-results__container ng-star-inserted">
+          <tg-row class="tm-search-results__row l-row ng-star-inserted">
+            <!-- 1. Collapsed third-party display-ad placeholder (0x0 when third-party ad script blocked) -->
+            <tg-col class="ad-card l-col l-col--has-flex-contents ng-star-inserted">
+              <tm-display-ad-wrapper class="tm-search-results__display-ad tm-search-results__display-ad--card">
+                <span>Advertisement</span>
+              </tm-display-ad-wrapper>
+            </tg-col>
+
+            <!-- 2. Positive example: first-party Sponsored listing (matches input.json ListingId 100001) -->
+            <tg-col flexcontents="true" sm="12" order="0" class="tm-display-s-listing__cards-flex l-col l-col--has-flex-contents ng-star-inserted">
+              <tm-sponsored-listings-tag class="tm-display-sponsored-listing__section-gallery ng-star-inserted">
+                <button type="button" class="tm-sponsored-listings-tag__section-button o-button2--compact o-transparent-button2">
+                  Sponsored
+                </button>
+              </tm-sponsored-listings-tag>
+              <tm-search-card-switcher compact="false">
+                <tm-marketplace-search-card class="tm-marketplace-search-card--super-feature tm-marketplace-search-card--gallery ng-star-inserted">
+                  <div class="tm-marketplace-search-card__wrapper ng-star-inserted">
+                    <div class="tm-marketplace-search-card__card o-card">
+                      <a rel="nofollow" class="tm-marketplace-search-card__detail-section tm-marketplace-search-card__detail-section--link" href="/a/marketplace/computers/laptops/laptops/dell/listing/100001">
+                        <div class="tm-marketplace-search-card__location">Auckland</div>
+                        <div class="tm-marketplace-search-card__title">Dell XPS 9315 2-in-1 Laptop | 12th Gen i7-1250U, 16GB, 512GB NVMe, 13&quot; 3K Touch</div>
+                        <div class="tm-marketplace-search-card__price">$1,499</div>
+                      </a>
+                    </div>
+                  </div>
+                </tm-marketplace-search-card>
+              </tm-search-card-switcher>
+            </tg-col>
+
+            <!-- 3. Negative example A: adjacent normal organic listing (matches input.json ListingId 100002) -->
+            <tg-col flexcontents="true" sm="12" order="1" class="l-col l-col--has-flex-contents ng-star-inserted">
+              <tm-search-card-switcher compact="false">
+                <tm-marketplace-search-card class="ng-star-inserted">
+                  <div class="tm-marketplace-search-card__wrapper ng-star-inserted">
+                    <div class="tm-marketplace-search-card__card o-card">
+                      <a rel="nofollow" class="tm-marketplace-search-card__detail-section tm-marketplace-search-card__detail-section--link" href="/a/marketplace/computers/laptops/laptops/other/listing/100002">
+                        <div class="tm-marketplace-search-card__location">Auckland</div>
+                        <div class="tm-marketplace-search-card__title">Touchscreen Laptop Windows 10</div>
+                        <div class="tm-marketplace-search-card__price">$499.00</div>
+                      </a>
+                    </div>
+                  </div>
+                </tm-marketplace-search-card>
+              </tm-search-card-switcher>
+            </tg-col>
+
+            <!-- 4. Negative example B: IsFeatured organic listing without Sponsored tag (matches input.json ListingId 100004) -->
+            <tg-col flexcontents="true" sm="12" order="4" class="l-col l-col--has-flex-contents ng-star-inserted">
+              <tm-search-card-switcher compact="false">
+                <tm-marketplace-search-card class="ng-star-inserted">
+                  <div class="tm-marketplace-search-card__wrapper ng-star-inserted">
+                    <div class="tm-marketplace-search-card__card o-card">
+                      <a rel="nofollow" class="tm-marketplace-search-card__detail-section tm-marketplace-search-card__detail-section--link" href="/a/marketplace/computers/laptops/laptops/lenovo/listing/100004">
+                        <div class="tm-marketplace-search-card__location">Auckland</div>
+                        <div class="tm-marketplace-search-card__title">Lenovo ThinkPad T450S Laptop - i5-5300U, 14&quot; 12GB RAM, 250GB SSD, Windows 11 Pro</div>
+                        <div class="tm-marketplace-search-card__price">$250.00</div>
+                      </a>
+                    </div>
+                  </div>
+                </tm-marketplace-search-card>
+              </tm-search-card-switcher>
+            </tg-col>
+          </tg-row>
+        </div>
+      </div>
+    </tm-search-results>
+  </div>
+</body>
+</html>

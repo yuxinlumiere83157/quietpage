@@ -1,0 +1,219 @@
+<!--
+  Minimal sanitized DOM fixture for MSN news feed (https://www.msn.com/en-nz).
+  Captured 2026-12-03 in unauthenticated Microsoft Edge 158.0.4370.45 (no extensions, fresh profile).
+  Uses Declarative Shadow DOM (<template shadowrootmode="open">) to preserve exact open ShadowRoot boundaries.
+  Tracking/click/session parameters (aid, label, recoId, ri, traceIdIndex, etc.) and unrelated nodes/styles are stripped.
+
+  Cards included from the SAME page observation inside cs-responsive-feed-layout#1 (all 300x304, size="1u"):
+    1. Adjacent normal video card:   <cs-responsive-card id="AA29nEUY" media-type="video" ...>
+    2. Visible promoted card A:      <cs-responsive-card id="nativead-river-3" ad="" hide-card-actions="" ...>
+    3. Visible promoted card B:      <cs-responsive-card id="nativead-river-4" ad="" hide-card-actions="" ...>
+-->
+<entry-point id="entry-point-hp-wc" column="3">
+  <template shadowrootmode="open">
+    <div id="entry-point-hp-wc-root-wrapper" class="wrapper feed-view fifth-column ntp-feed">
+      <div class="content-container fifth-column ntp-feed">
+        <div>
+          <waterfall-view-feed>
+            <template shadowrootmode="open">
+              <div id="waterfallFeedHolder" class="waterfall-view-feed-root" role="region">
+                <div class="feed">
+                  <cs-super-container>
+                    <template shadowrootmode="open">
+                      <!-- Multi-card layout band (926x1305, 10 child cards). Do NOT hide this container. -->
+                      <cs-responsive-feed-layout id="1" rendering="">
+                        <template shadowrootmode="open">
+
+                          <!-- 1. ADJACENT NORMAL VIDEO CARD (300x304, NO "ad" attr, NO a.ad-label[data-native-label]) -->
+                          <cs-responsive-card
+                            id="AA29nEUY"
+                            media-type="video"
+                            size="1u"
+                            style="grid-area:slot0;"
+                            target="_blank"
+                            title="A $100 million submarine sank a $6.2 billion US aircraft carrier"
+                            data-t='{"n":"ContentCard","c.i":"AA29nEUY","ext":{"cid":"12","cid1s":"AA29nEUY","col":1,"ct1s":"video","height":304,"width":300,"region":"river"}}'
+                            role="article"
+                            color="dark"
+                            show-badge=""
+                            loading-effect=""
+                            fonttrackingstyle=""
+                            fontweightstyle=""
+                          >
+                            <template shadowrootmode="open">
+                              <div class="root">
+                                <div class="content-card-container">
+                                  <div class="video-container" is-playing="false">
+                                    <video class="media" muted="" playsinline="true" slot="media" type="video/mp4" preload="none"></video>
+                                    <div class="media-overlay">
+                                      <span class="play-indicator" aria-hidden="true"></span>
+                                      <button class="video-preview-playback-control" aria-label="Play video preview">Play video preview</button>
+                                    </div>
+                                  </div>
+                                  <div class="body">
+                                    <div class="text">
+                                      <div class="attribution">
+                                        <span class="attribution-publisher">
+                                          <img aria-hidden="true" class="attribution-image" alt="Real Engineering">
+                                          <span class="attribution-text">Real Engineering</span>
+                                        </span>
+                                        <slot class="following-button" name="following-button"></slot>
+                                        <span aria-hidden="true" class="attribution-divider">·</span>
+                                        <span class="attribution-time">16h</span>
+                                      </div>
+                                      <a
+                                        class="heading"
+                                        id="heading"
+                                        data-t='{"n":"destination","a":"click","c.i":"AA29nEUY"}'
+                                        href="https://www.msn.com/en-nz/news/other/a-100-million-submarine-sank-a-6-2-billion-us-aircraft-carrier/vi-AA29nEUY"
+                                        aria-label="A $100 million submarine sank a $6.2 billion US aircraft carrier, Real Engineering"
+                                        target="_blank"
+                                      >A $100 million submarine sank a $6.2 billion US aircraft carrier</a>
+                                    </div>
+                                    <div class="action-row">
+                                      <slot class="action-row-start" name="action-row-start"></slot>
+                                    </div>
+                                  </div>
+                                  <div class="card-actions-button-container">
+                                    <button class="hide-card-button" title="Hide this story" aria-label="Hide this story"></button>
+                                    <button class="card-actions-button" aria-label="See more"></button>
+                                  </div>
+                                </div>
+                                <div class="popover-slot" id="popover-feed-card-slot"></div>
+                              </div>
+                            </template>
+                            <publisher-subscribe-follow-button slot="following-button" instance-id="publisherFollowButton-AA29nEUY"></publisher-subscribe-follow-button>
+                            <span slot="action-row-start">
+                              <social-bar-wc contentid="AA29nEUY" locale="en-nz"></social-bar-wc>
+                            </span>
+                          </cs-responsive-card>
+
+                          <!-- 2. VISIBLE PROMOTED CARD A (EXACT CARD BOUNDARY: 300x304, ad="", hide-card-actions="") -->
+                          <cs-responsive-card
+                            ad=""
+                            data-t='{"n":"NativeAd","ext":{"cid":"15","cid1s":"nativead-river-3","col":1,"ct1s":"nativead","height":304,"row":6,"slot":1,"width":300,"region":"river"}}'
+                            hide-card-actions=""
+                            id="nativead-river-3"
+                            media-type="image"
+                            size="1u"
+                            style="grid-area:slot1;"
+                            target="_blank"
+                            role="article"
+                            color="dark"
+                            show-badge=""
+                            loading-effect=""
+                            fonttrackingstyle=""
+                            fontweightstyle=""
+                            title="Get at least 15% off select stays"
+                          >
+                            <template shadowrootmode="open">
+                              <div class="root">
+                                <div class="content-card-container">
+                                  <img aria-hidden="true" class="media" slot="media" alt="Get at least 15% off select stays">
+                                  <div class="body">
+                                    <div class="text">
+                                      <div class="attribution">
+                                        <span class="attribution-publisher">
+                                          <span class="attribution-text">Booking.com</span>
+                                        </span>
+                                      </div>
+                                      <a
+                                        class="heading"
+                                        id="heading"
+                                        data-t='{"n":"Backup_NativeAdItem_river","ext":{"cid":"15","cid1s":"nativead-river-3","col":1,"height":304,"row":6,"slot":1,"width":300,"region":"river"},"c.hl":"Get at least 15% off select stays"}'
+                                        href="https://booking.com/index.html"
+                                        aria-label="Get at least 15% off select stays, Booking.com"
+                                        target="_blank"
+                                      >Get at least 15% off select stays</a>
+                                      <span class="abstract"></span>
+                                    </div>
+                                    <div class="action-row">
+                                      <a
+                                        data-native-label=""
+                                        class="ad-label"
+                                        data-t='{"n":"Backup_NativeAdItem_river","ext":{"cid":"15","cid1s":"nativead-river-3","col":1,"height":304,"row":6,"slot":1,"width":300,"region":"river"},"c.hl":"Get at least 15% off select stays"}'
+                                        href="https://booking.com/index.html"
+                                        target="_blank"
+                                        title=""
+                                        no-border=""
+                                      >Sponsored</a>
+                                      <span class="action-row-sub-container"></span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div class="popover-slot" id="popover-feed-card-slot"></div>
+                              </div>
+                            </template>
+                          </cs-responsive-card>
+
+                          <!-- 3. VISIBLE PROMOTED CARD B (SECOND PROMOTED CARD, DIFFERENT TITLE, SAME SIGNALS) -->
+                          <cs-responsive-card
+                            ad=""
+                            data-t='{"n":"NativeAd","ext":{"cid":"19","cid1s":"nativead-river-4","col":2,"ct1s":"nativead","height":304,"row":7,"slot":6,"width":300,"region":"river"}}'
+                            hide-card-actions=""
+                            id="nativead-river-4"
+                            media-type="image"
+                            size="1u"
+                            style="grid-area:slot6;"
+                            target="_blank"
+                            role="article"
+                            color="dark"
+                            show-badge=""
+                            loading-effect=""
+                            fonttrackingstyle=""
+                            fontweightstyle=""
+                            title="Book your dream escape for less. Save with Getaway Deals."
+                          >
+                            <template shadowrootmode="open">
+                              <div class="root">
+                                <div class="content-card-container">
+                                  <img aria-hidden="true" class="media" slot="media" alt="Book your dream escape for less. Save with Getaway Deals.">
+                                  <div class="body">
+                                    <div class="text">
+                                      <div class="attribution">
+                                        <span class="attribution-publisher">
+                                          <span class="attribution-text">Booking.com</span>
+                                        </span>
+                                      </div>
+                                      <a
+                                        class="heading"
+                                        id="heading"
+                                        data-t='{"n":"Backup_NativeAdItem_river","ext":{"cid":"19","cid1s":"nativead-river-4","col":2,"height":304,"row":7,"slot":6,"width":300,"region":"river"},"c.hl":"Book your dream escape for less. Save with Getaway Deals."}'
+                                        href="https://booking.com/index.html"
+                                        aria-label="Book your dream escape for less. Save with Getaway Deals., Booking.com"
+                                        target="_blank"
+                                      >Book your dream escape for less. Save with Getaway Deals.</a>
+                                      <span class="abstract"></span>
+                                    </div>
+                                    <div class="action-row">
+                                      <a
+                                        data-native-label=""
+                                        class="ad-label"
+                                        data-t='{"n":"Backup_NativeAdItem_river","ext":{"cid":"19","cid1s":"nativead-river-4","col":2,"height":304,"row":7,"slot":6,"width":300,"region":"river"},"c.hl":"Book your dream escape for less. Save with Getaway Deals."}'
+                                        href="https://booking.com/index.html"
+                                        target="_blank"
+                                        title=""
+                                        no-border=""
+                                      >Sponsored</a>
+                                      <span class="action-row-sub-container"></span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div class="popover-slot" id="popover-feed-card-slot"></div>
+                              </div>
+                            </template>
+                          </cs-responsive-card>
+
+                        </template>
+                      </cs-responsive-feed-layout>
+                    </template>
+                  </cs-super-container>
+                </div>
+              </div>
+            </template>
+          </waterfall-view-feed>
+        </div>
+      </div>
+    </div>
+  </template>
+</entry-point>

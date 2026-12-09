@@ -1,0 +1,44 @@
+{
+  "configs": {
+    "MeStripeWC/default": {
+      "properties": {
+        "tiles": [
+          {
+            "title": "Outlook.com",
+            "telemetryName": "mail",
+            "logoId": "BB174vsT",
+            "url": "https://outlook.com"
+          },
+          {
+            "title": "Amazon.com",
+            "subTitle": "Sponsored",
+            "isAd": true,
+            "telemetryName": "Amazon",
+            "logoId": "BBX3ZE9",
+            "url": "https://www.amazon.com.au"
+          },
+          {
+            "title": "Facebook",
+            "telemetryName": "facebooklite2",
+            "logoId": "BBtDidm",
+            "url": "https://www.facebook.com"
+          },
+          {
+            "title": "Booking.com",
+            "subTitle": "Sponsored",
+            "isAd": true,
+            "telemetryName": "Booking",
+            "logoId": "AA18wU7w",
+            "url": "https://booking.com/index.html"
+          },
+          {
+            "title": "Microsoft Store",
+            "telemetryName": "store",
+            "logoId": "BB1cG73h",
+            "url": "https://www.microsoft.com/en-nz"
+          }
+        ]
+      }
+    }
+  }
+}

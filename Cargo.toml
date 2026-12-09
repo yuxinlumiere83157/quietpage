@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/domain-compiler"]
+resolver = "3"

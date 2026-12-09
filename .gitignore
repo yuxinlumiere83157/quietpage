@@ -1,0 +1,5 @@
+/domains.txt
+/easylist.txt
+/dist*/
+/target/
+/node_modules/
