@@ -56,6 +56,30 @@ describe('update-lists', () => {
     assert.equal(lock.lists[1].commit, commit('b'), 'input lock is not modified');
   });
 
+  it('moves lists from the same repository together', async () => {
+    const raw = (repo, c, path) => `https://raw.githubusercontent.com/${repo}/${c}/${path}`;
+    const shared = {
+      lists: [
+        { ...lock.lists[0], id: 'three', repository: 'o/shared', commit: commit('e') },
+        { ...lock.lists[1], id: 'four', repository: 'o/shared', commit: commit('e') },
+      ],
+    };
+    const files = {
+      [raw('o/shared', commit('f'), 'one.txt')]: 'one v1',
+      [raw('o/shared', commit('f'), 'x.txt')]: 'x v1',
+      [raw('o/shared', commit('f'), 'y.txt')]: 'y v2',
+    };
+    const { lock: next, changed } = await planUpdate(shared, upstream({ 'o/shared': commit('f') }, files));
+    assert.deepEqual(changed, ['four']);
+    assert.deepEqual(next.lists.map(list => list.commit), [commit('f'), commit('f')], 'unchanged list follows its repository');
+    assert.deepEqual(next.lists[0].files, shared.lists[0].files);
+
+    const unchanged = { ...files, [raw('o/shared', commit('f'), 'y.txt')]: 'y v1' };
+    const same = await planUpdate(shared, upstream({ 'o/shared': commit('f') }, unchanged));
+    assert.deepEqual(same.changed, []);
+    assert.deepEqual(same.lock, shared);
+  });
+
   it('reports no change when upstream HEAD is the pinned commit', async () => {
     const { changed } = await planUpdate(lock, upstream({ 'o/one': commit('a'), 'o/two': commit('b') }, {}));
     assert.deepEqual(changed, []);
