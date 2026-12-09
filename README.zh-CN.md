@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.3.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.3.1）。
 
 拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
@@ -20,11 +20,11 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
   | EasyList China | 开启 | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
   整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。放行规则是范围很窄的例外，用于已确认的误拦，列在 `crates/domain-compiler/scoped-exceptions.json` 中；目前没有。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
-- **元素隐藏**：EasyList、EasyPrivacy 和 EasyList China 中的 `##` 规则用于在所有网站上隐藏广告残留的元素和空位。选择器在构建时校验；每个页面只注入可能命中的选择器：内容脚本上报页面里出现的 id 和 class，后台 worker 把对应的规则作为用户样式表注入。按站点的例外（`#@#`、`~site`、`$generichide`、`$elemhide`）都会生效。名单开关同时控制该名单的网络规则和元素隐藏规则；暂停的网站不做元素隐藏。
+- **元素隐藏**：EasyList、EasyPrivacy 和 EasyList China 中的 `##` 规则用于在所有网站上隐藏广告残留的元素和空位。选择器在构建时校验；每个页面只注入可能命中的选择器：内容脚本上报页面里出现的 id 和 class，后台 worker 把对应的规则作为用户样式表注入。通配网站（`example.*`）的按站点规则和按站点的例外（`#@#`、`~site`、`$generichide`、`$elemhide`、`$document`）都会生效。名单开关同时控制该名单的网络规则和元素隐藏规则；暂停的网站不做元素隐藏。
 
   | 列表 | 通用选择器 | 按站点选择器 | 有专属规则的网站 |
   |---|---|---|---|
-  | EasyList | 13,632 | 16,660 | 8,236 |
+  | EasyList | 13,632 | 17,008 | 8,300 |
   | EasyPrivacy | 2 | 0 | 0 |
   | EasyList China | 799 | 6,356 | 2,205 |
 
@@ -100,7 +100,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 ## 已知限制
 
 - 覆盖范围只有拦截名单、自定义网络规则和上面三个网站。不处理视频广告。
-- 元素隐藏只使用普通 CSS 选择器，扩展规则和脚本类规则会跳过，通配域名（如 `example.*`）的按站点规则也会跳过。没有独立网址的框架（`about:blank`、`srcdoc`）和 Shadow DOM 内的元素不在覆盖范围内。
+- 元素隐藏只使用普通 CSS 选择器，扩展规则、脚本类规则和带伪元素（如 `::before`）的选择器会跳过。通配网站 `example.*` 匹配 `example` 后接一个标签，或在第一个标签是 `co`、`com` 等常见二级标签时后接两个标签（`example.co.uk`、`example.com.au`），这是对公共后缀列表（Public Suffix List）的近似。没有独立网址的框架（`about:blank`、`srcdoc`）和 Shadow DOM 内的元素不在覆盖范围内。
 - 元素隐藏样式要经过一次与后台 worker 的往返才会注入，页面加载时广告元素可能短暂可见。已经注入的样式会保留到页面重新加载，暂停网站或关闭列表后也是如此。
 - 自定义规则只支持上面所述的网络规则子集；元素隐藏、正则表达式、`domain=` 及其他选项会被标为不支持。
 - 各名单分别编译，同一主机出现在多个名单中时会在每个名单里各存一份，一个名单中的 `@@` 例外不影响其他名单。

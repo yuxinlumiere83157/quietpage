@@ -46,7 +46,7 @@ pub use abp::AbpList;
 pub use compile::{Compilation, compile, compile_with_report};
 pub use cosmetic::{
     CosmeticCompilation, CosmeticOutputReport, CosmeticReport, CosmeticRules, CosmeticSourceReport,
-    GenericRules, SiteRules, compile_cosmetic,
+    GenericRules, SiteRules, WILDCARD_SUFFIX_LABELS, compile_cosmetic, level_keys,
 };
 pub use dnr::{
     Action, Condition, DEFAULT_BLOCK_TYPES, DnrRule, DomainType, GROUP_SIZE, PathFilter, Priority,

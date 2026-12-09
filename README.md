@@ -4,7 +4,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.3.0).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.3.1).
 
 The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
 
@@ -20,11 +20,11 @@ The block rules and element hiding rules are compiled at build time by a Rust to
   | EasyList China | on | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
   Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. Allow rules are narrowly scoped exceptions for documented false positives, listed in `crates/domain-compiler/scoped-exceptions.json`; there are none at present. EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
-- **Element hiding.** The `##` rules of EasyList, EasyPrivacy and EasyList China hide leftover ad elements and empty ad slots on all sites. The selectors are validated at build time, and each page only gets the selectors that can match it: the content script reports the ids and class names on the page, and the background worker injects the matching rules as a user stylesheet. Site exceptions (`#@#`, `~site`, `$generichide`, `$elemhide`) are applied. A list's switch turns its network rules and its element hiding rules on or off together, and a paused site gets no element hiding.
+- **Element hiding.** The `##` rules of EasyList, EasyPrivacy and EasyList China hide leftover ad elements and empty ad slots on all sites. The selectors are validated at build time, and each page only gets the selectors that can match it: the content script reports the ids and class names on the page, and the background worker injects the matching rules as a user stylesheet. Site rules for wildcard sites (`example.*`) and site exceptions (`#@#`, `~site`, `$generichide`, `$elemhide`, `$document`) are applied. A list's switch turns its network rules and its element hiding rules on or off together, and a paused site gets no element hiding.
 
   | List | Generic selectors | Site-specific selectors | Sites with own rules |
   |---|---|---|---|
-  | EasyList | 13,632 | 16,660 | 8,236 |
+  | EasyList | 13,632 | 17,008 | 8,300 |
   | EasyPrivacy | 2 | 0 | 0 |
   | EasyList China | 799 | 6,356 | 2,205 |
 
@@ -100,7 +100,7 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 ## Known limitations
 
 - Coverage is limited to the block lists, custom network rules and the three sites above. There is no handling of video ads.
-- Element hiding uses plain CSS selectors only. Extended and scriptlet rules are skipped, as are site rules for wildcard domains such as `example.*`. It does not reach frames without their own URL (`about:blank`, `srcdoc`) or elements inside shadow roots.
+- Element hiding uses plain CSS selectors only. Extended and scriptlet rules are skipped, as are selectors with pseudo-elements such as `::before`. A wildcard site such as `example.*` matches `example` followed by one label, or by two labels when the first is a common second level such as `co` or `com` (`example.co.uk`, `example.com.au`); this is an approximation of the Public Suffix List. Element hiding does not reach frames without their own URL (`about:blank`, `srcdoc`) or elements inside shadow roots.
 - Element hiding styles are inserted after a short round trip to the background worker, so an ad element can be visible for a moment while the page loads. Styles already inserted stay until the page is reloaded, also after pausing the site or switching a list off.
 - Custom rules support the network rule subset described above; element hiding, regular expressions, `domain=` and other options are reported as unsupported.
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.

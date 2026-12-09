@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -7,7 +8,9 @@ import {
   handleCosmeticMessage,
   hidingCss,
   hostLevels,
+  levelKeys,
   siteContext,
+  WILDCARD_SUFFIX_LABELS,
 } from '../runtime/cosmetic.js';
 import { SETTINGS_KEY } from '../runtime/settings.js';
 
@@ -23,6 +26,9 @@ const DATA = {
     'm.news.test': { exclude: ['.news-ad'] },
     'x.m.news.test': { hide: ['.news-ad'] },
     'shop.test': { genericExclude: ['.promo'] },
+    'store.*': { hide: ['.store-ad', '.store-promo'], allow: ['.promo'] },
+    'store.co.*': { hide: ['.store-co'] },
+    'store.de': { exclude: ['.store-ad'] },
   },
   genericHide: ['plain.test'],
   elemHide: ['clean.test'],
@@ -39,6 +45,32 @@ test('site rules: exclusions and exceptions per level', () => {
   assert.deepEqual(siteContext(DATA, 'x.m.news.test').site, ['.news-ad'], 'a narrower rule hides again');
   assert.equal(siteContext(DATA, 'a.clean.test'), null, '$elemhide hides nothing');
   assert.equal(siteContext(DATA, 'plain.test').generic, false, '$generichide');
+});
+
+test('levelKeys: the level, then name.* for a one-label and a two-label suffix', () => {
+  assert.deepEqual(levelKeys('store.co.uk'), ['store.co.uk', 'store.co.*', 'store.*']);
+  assert.deepEqual(levelKeys('store.de'), ['store.de', 'store.*']);
+  assert.deepEqual(levelKeys('store.example.uk'), ['store.example.uk', 'store.example.*']);
+  assert.deepEqual(levelKeys('test'), ['test']);
+});
+
+test('the wildcard suffix labels equal the compiler\'s', () => {
+  const source = readFileSync(new URL('../crates/domain-compiler/src/cosmetic.rs', import.meta.url), 'utf8');
+  const match = source.match(/pub const WILDCARD_SUFFIX_LABELS: \[&str; (\d+)\] = \[([^\]]*)\];/);
+  assert.ok(match, 'WILDCARD_SUFFIX_LABELS in cosmetic.rs');
+  const labels = [...match[2].matchAll(/"([a-z]+)"/g)].map(m => m[1]);
+  assert.equal(labels.length, Number(match[1]));
+  assert.deepEqual(WILDCARD_SUFFIX_LABELS, labels);
+});
+
+test('wildcard sites: name.* on any suffix, exact sites and exclusions win within a level', () => {
+  assert.deepEqual(siteContext(DATA, 'www.store.fr').site.sort(), ['.store-ad', '.store-promo']);
+  assert.deepEqual(siteContext(DATA, 'store.com.au').site.sort(), ['.store-ad', '.store-promo']);
+  assert.deepEqual(siteContext(DATA, 'store.co.uk').site.sort(), ['.store-ad', '.store-co', '.store-promo']);
+  assert.deepEqual(siteContext(DATA, 'm.store.de').site, ['.store-promo'], 'store.de excludes .store-ad');
+  assert.deepEqual(siteContext(DATA, 'store.example.uk').site, [], 'example is not a known second level');
+  assert.deepEqual(siteContext(DATA, 'mystore.fr').site, []);
+  assert.deepEqual(genericSelectors(DATA, siteContext(DATA, 'store.fr'), [], ['promo'], false), [], 'store.*#@#.promo');
 });
 
 test('generic rules are picked by id and class, minus exceptions', () => {

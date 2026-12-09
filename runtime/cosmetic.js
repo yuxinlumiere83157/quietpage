@@ -24,6 +24,30 @@ export function hostLevels(host) {
 }
 
 /**
+ * Second-level labels under which country code domains commonly register names (`co.uk`,
+ * `com.au`): a wildcard site `name.*` matches `name` followed by one label, or by two labels
+ * when the first of them is in this set. Must equal WILDCARD_SUFFIX_LABELS in the compiler
+ * (crates/domain-compiler/src/cosmetic.rs).
+ */
+export const WILDCARD_SUFFIX_LABELS = [
+  'ac', 'co', 'com', 'edu', 'go', 'gob', 'gov', 'ltd', 'me', 'mil', 'ne', 'net', 'nic', 'or',
+  'org', 'plc', 'sch',
+];
+
+/**
+ * The site keys that match one host level, most specific first: the level, then `name.*` for a
+ * one-label suffix, then `name.*` for a two-label suffix. Same as `level_keys` in the compiler.
+ */
+export function levelKeys(level) {
+  const labels = level.split('.');
+  const n = labels.length;
+  const keys = [level];
+  if (n >= 2) keys.push(labels.slice(0, n - 1).join('.') + '.*');
+  if (n >= 3 && WILDCARD_SUFFIX_LABELS.includes(labels[n - 2])) keys.push(labels.slice(0, n - 2).join('.') + '.*');
+  return keys;
+}
+
+/**
  * What one list does on a host: `null` when it hides nothing there (`$elemhide`), else the
  * site selectors and the filters for its generic selectors.
  */
@@ -33,8 +57,9 @@ export function siteContext(data, host) {
   const hidden = new Set();
   const genericExcluded = new Set();
   const allowed = new Set();
-  for (const level of levels) {
-    const rules = own(data.sites, level);
+  // From the top-level label down to the host; within a level, `name.*` before the level itself.
+  for (const key of levels.flatMap(level => levelKeys(level).reverse())) {
+    const rules = own(data.sites, key);
     if (!rules) continue;
     for (const css of rules.exclude ?? []) hidden.delete(css);
     for (const css of rules.hide ?? []) hidden.add(css);

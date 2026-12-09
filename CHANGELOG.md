@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-10
+
+### Added
+
+- Element hiding rules for wildcard sites (`example.*##…`, 64 sites in EasyList), in the compiler and in the extension. A wildcard site matches the name followed by one label, or by two labels when the first is a common second level of country code domains (`co.uk`, `com.au`, …).
+
+### Changed
+
+- `@@||host^$document` exceptions turn off element hiding on that host, like `$elemhide`.
+- Domain lists with a wildcard exclusion (`~example.*`) are skipped and counted as invalid instead of compiled without the exclusion.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
@@ -75,7 +86,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.1.0...v0.2.0

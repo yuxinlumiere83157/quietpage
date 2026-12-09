@@ -2,8 +2,9 @@
 //! the network rule property tests.
 //!
 //! Each case is a random list of hiding rules, exclusions, exceptions and
-//! `$generichide` / `$elemhide` lines over a small set of hosts and selectors,
-//! so rules for parents, children and siblings collide often. Invariants:
+//! `$generichide` / `$elemhide` / `$document` lines over a small set of hosts,
+//! wildcard sites (`name.*`) and selectors, so rules for parents, children,
+//! siblings and wildcards collide often. Invariants:
 //!
 //! 1. shuffling the lines yields byte-identical output;
 //! 2. every generic selector is stored once, under an id or class that it
@@ -12,10 +13,10 @@
 //!    compiled output equals a direct evaluation of the source rules.
 
 use super::properties::Rng;
-use crate::{CosmeticRules, Domain, SourceText, compile_cosmetic};
+use crate::{CosmeticRules, Domain, SourceText, WILDCARD_SUFFIX_LABELS, compile_cosmetic};
 use std::collections::BTreeSet;
 
-const HOSTS: [&str; 8] = [
+const HOSTS: [&str; 11] = [
     "a.test",
     "m.a.test",
     "x.m.a.test",
@@ -24,7 +25,13 @@ const HOSTS: [&str; 8] = [
     "s.b.test",
     "c.example",
     "w.c.example",
+    "a.co.uk",
+    "m.a.co.uk",
+    "a.example.uk",
 ];
+
+/// Wildcard sites, only ever included (wildcard exclusions are not compiled).
+const WILDCARDS: [&str; 5] = ["a.*", "m.a.*", "a.co.*", "co.*", "c.*"];
 
 /// Selectors with the id or class a page needs for them to match (`None`: any page).
 const SELECTORS: [(&str, Option<(bool, &str)>); 7] = [
@@ -53,11 +60,28 @@ enum Rule {
     },
     GenericHide(&'static str),
     ElemHide(&'static str),
+    Document(&'static str),
 }
 
 fn pick_sites(rng: &mut Rng, max: usize) -> Vec<&'static str> {
+    pick(rng, max, false)
+}
+
+fn pick_included(rng: &mut Rng, max: usize) -> Vec<&'static str> {
+    pick(rng, max, true)
+}
+
+fn pick(rng: &mut Rng, max: usize, wildcards: bool) -> Vec<&'static str> {
     let count = rng.below(max + 1);
-    let mut sites: Vec<&'static str> = (0..count).map(|_| HOSTS[rng.below(HOSTS.len())]).collect();
+    let mut sites: Vec<&'static str> = (0..count)
+        .map(|_| {
+            if wildcards && rng.chance(35) {
+                WILDCARDS[rng.below(WILDCARDS.len())]
+            } else {
+                HOSTS[rng.below(HOSTS.len())]
+            }
+        })
+        .collect();
     sites.sort_unstable();
     sites.dedup();
     sites
@@ -67,12 +91,13 @@ fn random_rules(rng: &mut Rng, size: usize) -> Vec<Rule> {
     (0..size)
         .map(|_| match rng.below(20) {
             0 => Rule::GenericHide(HOSTS[rng.below(HOSTS.len())]),
-            1 => Rule::ElemHide(HOSTS[rng.below(HOSTS.len())]),
+            1 if rng.chance(50) => Rule::ElemHide(HOSTS[rng.below(HOSTS.len())]),
+            1 => Rule::Document(HOSTS[rng.below(HOSTS.len())]),
             2..=4 => Rule::Allow {
                 sites: if rng.chance(20) {
                     Vec::new()
                 } else {
-                    pick_sites(rng, 2)
+                    pick_included(rng, 2)
                 },
                 selector: rng.below(SELECTORS.len()),
             },
@@ -80,7 +105,7 @@ fn random_rules(rng: &mut Rng, size: usize) -> Vec<Rule> {
                 let include = if rng.chance(40) {
                     Vec::new()
                 } else {
-                    pick_sites(rng, 2)
+                    pick_included(rng, 2)
                 };
                 let exclude: Vec<_> = pick_sites(rng, 2)
                     .into_iter()
@@ -115,6 +140,7 @@ fn render(rule: &Rule) -> String {
         }
         Rule::GenericHide(site) => format!("@@||{site}^$generichide"),
         Rule::ElemHide(site) => format!("@@||{site}^$elemhide"),
+        Rule::Document(site) => format!("@@||{site}^$document"),
     }
 }
 
@@ -127,16 +153,37 @@ fn within(host: &str, site: &str) -> bool {
     host == site || host.ends_with(&format!(".{site}"))
 }
 
-/// Adblock Plus domain lists: the longest entry the host is within decides.
+/// How specifically `site` matches `host`, if it does: the length of the
+/// host level it matches, then exact site (2) before `name.*` with a one-label
+/// suffix (1) before `name.*` with a two-label suffix (0).
+fn rank(host: &str, site: &str) -> Option<(usize, u8)> {
+    let labels: Vec<&str> = host.split('.').collect();
+    (0..labels.len())
+        .filter_map(|start| {
+            let level = &labels[start..];
+            let len = level.join(".").len();
+            if let Some(name) = site.strip_suffix(".*") {
+                let name: Vec<&str> = name.split('.').collect();
+                let suffix = level.len().checked_sub(name.len())?;
+                if level[..level.len() - suffix] != name[..] {
+                    return None;
+                }
+                match suffix {
+                    1 => Some((len, 1)),
+                    2 if WILDCARD_SUFFIX_LABELS.contains(&level[level.len() - 2]) => Some((len, 0)),
+                    _ => None,
+                }
+            } else {
+                (level.join(".") == site).then_some((len, 2))
+            }
+        })
+        .max()
+}
+
+/// Adblock Plus domain lists: the most specific entry the host is within decides.
 fn applies(include: &[&str], exclude: &[&str], host: &str) -> bool {
-    let longest = |sites: &[&str]| {
-        sites
-            .iter()
-            .filter(|site| within(host, site))
-            .map(|site| site.len())
-            .max()
-    };
-    match (longest(include), longest(exclude)) {
+    let best = |sites: &[&str]| sites.iter().filter_map(|site| rank(host, site)).max();
+    match (best(include), best(exclude)) {
         (None, None) => include.is_empty(),
         (Some(_), None) => true,
         (None, Some(_)) => false,
@@ -156,9 +203,9 @@ fn expected_hidden(
         Some((true, id)) => ids.contains(&id),
         Some((false, class)) => classes.contains(&class),
     };
-    let elem_hide = rules
-        .iter()
-        .any(|rule| matches!(rule, Rule::ElemHide(site) if within(host, site)));
+    let elem_hide = rules.iter().any(
+        |rule| matches!(rule, Rule::ElemHide(site) | Rule::Document(site) if within(host, site)),
+    );
     let generic_hide = rules
         .iter()
         .any(|rule| matches!(rule, Rule::GenericHide(site) if within(host, site)));
@@ -168,7 +215,8 @@ fn expected_hidden(
     let allowed = |selector: usize| {
         rules.iter().any(|rule| match rule {
             Rule::Allow { sites, selector: s } => {
-                *s == selector && (sites.is_empty() || sites.iter().any(|site| within(host, site)))
+                *s == selector
+                    && (sites.is_empty() || sites.iter().any(|site| rank(host, site).is_some()))
             }
             _ => false,
         })
