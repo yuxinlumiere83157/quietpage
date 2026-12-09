@@ -136,3 +136,25 @@ node tests/perf/block-benefit.mjs <dist> <zip> <browser> <out.json>
 - `block-benefit.mjs` measures the effect of blocking synthetic ad scripts.
 
 Memory is the Working Set and Private Bytes of the whole browser process tree, collected through `Win32_Process`. Results depend on the machine and on background load, so the scripts print raw values and medians rather than a single figure.
+
+## Verification records
+
+Two checks that other documents refer to. Checks that can be repeated with this repository give the command; one-off checks give the date and method.
+
+### Domain compiler restructuring: output equivalence
+
+The domain compiler was restructured from a single binary into a library with a thin CLI (typed hosts, rules and skip reasons). The output was meant to stay the same, and this was checked on 2026-12-09 in two ways:
+
+- **Pinned snapshots.** `anti_ad.json` built from the pinned anti-AD and EasyList snapshots had the same SHA-256 before and after the change. The ruleset had 218 rules at the time; EasyList path rules were added later.
+- **Differential test.** The old and new binaries compiled 300 random inputs from a fixed-seed generator, and the outputs were compared byte for byte. Each input was a plain host list (1–80 hosts), an Adblock Plus list mixing 14 line forms (block and `@@` exception rules, `$third-party`, `$image`, `$script`, `$domain=`, `$popup`, path rules, cosmetic rules, comments and malformed lines) and a fixed scoped-exceptions file. Result: 283 outputs were byte-identical and 17 inputs were rejected by both versions (Adblock Plus lists left with no rules after exceptions). There were no mismatches.
+
+Both were one-off checks, because the compiler before the change is not part of this repository's history. What can be rerun is `cargo test --locked -p domain-compiler`. Its fixed-seed property tests (`crates/domain-compiler/src/tests/properties.rs`, 300 small and 4 large random cases) check that no output rule repeats what another already covers, that groups are sorted and bounded, and that shuffling the input lines and lists gives byte-identical output. `node scripts/check-reproducible.mjs` checks that the current build is byte-stable.
+
+### `smoke:pause` startup race
+
+- **Symptom.** `smoke:pause` failed intermittently at its first assertion: images on the test page that should have been blocked (`/main.gif`, `/child.gif`) were loaded. When the first assertion passed, the rest of the run passed too.
+- **Cause.** The test navigated as soon as the extension was installed. Chrome enables a static ruleset asynchronously after installation, so the first navigation could run before `anti_ad` was active.
+- **Fix.** Before its first assertion, the test now polls until `chrome.declarativeNetRequest.getEnabledRulesets()` includes `anti_ad` and a request from a local probe page to a listed host is actually blocked. There is no fixed sleep: the wait ends as soon as both signals hold, and the test fails with a timeout error if they do not hold within 20 s. Each run prints `Static ruleset ready after N ms`.
+- **Result** (2026-12-09, macOS, Chrome 158 through `TEST_BROWSER`, same machine for all runs). Before the fix, the unchanged test failed 2 of 4 consecutive runs. After the fix, it passed 10 of 10 runs with the current 1,880-rule build and 3 of 3 with an earlier 218-rule build. The ruleset was ready after about 100–200 ms.
+
+To repeat the check, run `pnpm run smoke:pause` several times and compare the printed readiness times.
