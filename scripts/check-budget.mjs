@@ -4,8 +4,8 @@ import { posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const BASE_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab']);
-const SCRIPTED_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'scripting']);
+const BASE_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'storage']);
+const SCRIPTED_ALLOWED_PERMISSIONS = new Set(['declarativeNetRequest', 'activeTab', 'storage', 'scripting']);
 const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
   'content_scripts',
   'optional_permissions',
@@ -13,14 +13,19 @@ const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
   'web_accessible_resources',
   'devtools_page',
   'options_page',
-  'options_ui',
   'side_panel',
   'sandbox',
 ];
 const SCRIPT_OR_STYLE_EXTS = new Set(['.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
-const POPUP_MAX_BYTES = 8192;
-const BACKGROUND_MAX_BYTES = 8192;
+const POPUP_MAX_BYTES = 12288;
+const OPTIONS_MAX_BYTES = 16384;
+const RUNTIME_MAX_BYTES = 32768;
 const SITE_ASSET_MAX_BYTES = 16384;
+/** Modules of the background worker; the popup and the options page import them too. */
+export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+const POPUP_FILES = ['popup.html', 'popup.js'];
+const OPTIONS_FILES = ['options.html', 'options.js'];
+const UI_SHARED_FILES = ['i18n.js'];
 
 /**
  * Recursively collect all files under `dir`, returning `{ relPath, size, fullPath }` sorted by `relPath`.
@@ -254,32 +259,43 @@ export async function checkBudget(distDir, options = {}) {
   const expectedJsFiles = new Set();
   const expectedCssFiles = new Set();
 
-  if (!hasScriptedSites) {
-    if (manifest.background !== undefined) {
-      errors.push('Background entry is not allowed in production manifest');
-    }
-    const hostPerms = manifest.host_permissions;
-    if (hostPerms !== undefined && !(Array.isArray(hostPerms) && hostPerms.length === 0)) {
-      errors.push('Permission expansion not allowed in manifest.host_permissions');
-    }
-  } else {
-    // State B: exact module service worker + bounded background.js/pause-sync.js
+  const hasPopup = manifest.action?.default_popup === 'popup.html';
+  if (manifest.action?.default_popup !== undefined && !hasPopup) {
+    errors.push('Disallowed manifest field in production baseline: action.default_popup');
+  }
+  // The background worker applies the stored settings; it exists when there is a popup
+  // (settings UI) or site scripts to register, and never otherwise.
+  const needsRuntime = hasScriptedSites || hasPopup;
+  if (!needsRuntime && manifest.background !== undefined) {
+    errors.push('Background entry is not allowed in production manifest');
+  }
+  if (!needsRuntime && permissions.includes('storage')) {
+    errors.push('Permission expansion not allowed: storage');
+  }
+  if (needsRuntime) {
     if (!isExactModuleBackground(manifest.background)) {
       errors.push("manifest.background must be { service_worker: 'background.js', type: 'module' }");
     }
-    for (const path of ['background.js', 'pause-sync.js']) {
+    if (!permissions.includes('storage')) errors.push('The background worker requires the storage permission');
+    for (const path of RUNTIME_FILES) {
       expectedFiles.add(path);
       expectedJsFiles.add(path);
       if (!fileMap.has(path)) {
         errors.push(`Missing required background file: ${path}`);
       }
     }
-    const backgroundBytes =
-      (fileMap.get('background.js')?.size || 0) + (fileMap.get('pause-sync.js')?.size || 0);
-    if (backgroundBytes > BACKGROUND_MAX_BYTES) {
-      errors.push(`Background scripts exceed 8 KiB budget: ${backgroundBytes} bytes`);
+    const runtimeBytes = RUNTIME_FILES.reduce((sum, path) => sum + (fileMap.get(path)?.size || 0), 0);
+    if (runtimeBytes > RUNTIME_MAX_BYTES) {
+      errors.push(`Background modules exceed 32 KiB budget: ${runtimeBytes} bytes`);
     }
+  }
 
+  if (!hasScriptedSites) {
+    const hostPerms = manifest.host_permissions;
+    if (hostPerms !== undefined && !(Array.isArray(hostPerms) && hostPerms.length === 0)) {
+      errors.push('Permission expansion not allowed in manifest.host_permissions');
+    }
+  } else {
     // State B: exact host_permissions matching scripted sites' origin + '/*', no wildcards
     const expectedHosts = [...new Set(scriptedSites.map((site) => `${site.origin}/*`))].sort();
     const rawHostPerms = manifest.host_permissions;
@@ -338,20 +354,24 @@ export async function checkBudget(distDir, options = {}) {
     }
   }
 
-  const hasPopup = manifest.action?.default_popup === 'popup.html';
-  if (manifest.action?.default_popup !== undefined && !hasPopup) {
-    errors.push('Disallowed manifest field in production baseline: action.default_popup');
+  const optionsUi = manifest.options_ui;
+  const hasOptions = optionsUi !== undefined;
+  if (hasOptions && !(hasPopup && optionsUi?.page === 'options.html' && optionsUi.open_in_tab === true &&
+      Object.keys(optionsUi).length === 2)) {
+    errors.push("manifest.options_ui must be { page: 'options.html', open_in_tab: true } next to the popup");
   }
-
   if (hasPopup) {
-    for (const path of ['popup.html', 'popup.js']) {
+    const sizeOf = (paths) => paths.reduce((sum, path) => sum + (fileMap.get(path)?.size || 0), 0);
+    for (const path of [...POPUP_FILES, ...OPTIONS_FILES, ...UI_SHARED_FILES]) {
       expectedFiles.add(path);
       if (path.endsWith('.js')) expectedJsFiles.add(path);
-      if (!fileMap.has(path)) errors.push('Missing popup file: ' + path);
+      if (!fileMap.has(path)) errors.push('Missing popup or options file: ' + path);
     }
-    const popupBytes = (fileMap.get('popup.html')?.size || 0) + (fileMap.get('popup.js')?.size || 0);
-    if (popupBytes > POPUP_MAX_BYTES) errors.push('Popup exceeds 8 KiB budget');
+    if (sizeOf(POPUP_FILES) > POPUP_MAX_BYTES) errors.push('Popup exceeds 12 KiB budget');
+    if (sizeOf(OPTIONS_FILES) > OPTIONS_MAX_BYTES) errors.push('Options page exceeds 16 KiB budget');
     if (!permissions.includes('activeTab')) errors.push('Popup requires activeTab');
+    if (!hasOptions) errors.push('The popup requires manifest.options_ui');
+    await checkLocales(manifest, fileMap, expectedFiles, errors);
   } else if (permissions.includes('activeTab')) {
     errors.push('activeTab requires the site popup');
   }
@@ -466,6 +486,43 @@ export async function checkBudget(distDir, options = {}) {
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     errors,
   };
+}
+
+/**
+ * With `default_locale`, every `_locales/<locale>/messages.json` must parse, have the same
+ * message keys as the default locale, and define each `__MSG_key__` the manifest uses.
+ */
+async function checkLocales(manifest, fileMap, expectedFiles, errors) {
+  const defaultLocale = manifest.default_locale;
+  if (typeof defaultLocale !== 'string') {
+    errors.push('The popup requires manifest.default_locale');
+    return;
+  }
+  const catalogs = new Map();
+  for (const [path, file] of fileMap) {
+    const match = /^_locales\/([A-Za-z_]+)\/messages\.json$/.exec(path);
+    if (!match) continue;
+    expectedFiles.add(path);
+    try {
+      catalogs.set(match[1], JSON.parse(await readFile(file.fullPath, 'utf8')));
+    } catch (err) {
+      errors.push(`Invalid locale file ${path}: ${err.message}`);
+    }
+  }
+  const base = catalogs.get(defaultLocale);
+  if (!base) {
+    errors.push(`Missing default locale file: _locales/${defaultLocale}/messages.json`);
+    return;
+  }
+  const keys = Object.keys(base).sort().join();
+  for (const [locale, catalog] of catalogs) {
+    if (Object.keys(catalog).sort().join() !== keys) {
+      errors.push(`Locale ${locale} does not have the same messages as ${defaultLocale}`);
+    }
+  }
+  for (const [, key] of JSON.stringify(manifest).matchAll(/__MSG_(\w+)__/g)) {
+    if (!(key in base)) errors.push(`Manifest uses undefined message: ${key}`);
+  }
 }
 
 function formatReport(distDir, result) {

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -427,6 +427,18 @@ export function bundlePauseSync(pauseSyncTemplate, sites) {
   return normalizedTemplate.replace('/* SITES */ []', () => JSON.stringify(sites));
 }
 
+export function bundleLists(listsTemplate, lists) {
+  const normalizedTemplate = normalizeSourceEol(listsTemplate);
+  if (!normalizedTemplate.includes('/* LISTS */ []')) {
+    throw new Error('Lists template missing /* LISTS */ [] placeholder');
+  }
+  return normalizedTemplate.replace('/* LISTS */ []', () => JSON.stringify(lists));
+}
+
+/** Runtime files shared by the background worker, the popup and the options page. */
+const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+const UI_FILES = ['popup.html', 'popup.js', 'options.html', 'options.js'];
+
 async function readPackageVersion(root) {
   try {
     const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
@@ -468,9 +480,13 @@ async function main() {
       'rules-dir': { type: 'string' },
       disable: { type: 'string', multiple: true, default: [] },
       domains: { type: 'string', multiple: true, default: [] },
+      lists: { type: 'string' },
       exceptions: { type: 'string' },
     },
   });
+  if (values.lists !== undefined && values.domains.length > 0) {
+    throw new Error('--lists and --domains cannot be used together');
+  }
   if (values.mode !== undefined && values.mode !== 'prod' && values.mode !== 'demo') {
     throw new Error('Unknown build mode: ' + values.mode);
   }
@@ -587,37 +603,79 @@ async function main() {
   }
 
   const keepNames = new Set(['manifest.json']);
-  if (values.domains.length > 0) {
-    if (ids.has('anti_ad')) throw new Error('Reserved site ID: anti_ad');
+  /** @type {{ ruleset: string, name: string, homepage: string, license: string, defaultEnabled: boolean, rules?: number, allowRuleIds?: number[] }[]} */
+  const lists = [];
+  const compileJobs = [];
+  if (values.lists !== undefined) {
+    // One static ruleset per list in the lock file, compiled from the restored list file.
+    const { readLock, rulesetId } = await import('./scripts/lists-lock.mjs');
+    const lockPath = resolve(values.lists);
+    for (const list of readLock(lockPath).lists) {
+      const ruleset = rulesetId(list);
+      lists.push({
+        ruleset,
+        name: list.name,
+        homepage: `https://github.com/${list.repository}`,
+        license: list.license,
+        defaultEnabled: list.defaultEnabled,
+      });
+      compileJobs.push({
+        ruleset,
+        enabled: list.defaultEnabled,
+        inputs: [resolve(dirname(lockPath), list.output)],
+        report: resolve(root, 'target', 'compile-reports', ruleset + '.json'),
+      });
+    }
+  } else if (values.domains.length > 0) {
+    // All given files compiled together into the single `anti_ad` ruleset.
+    lists.push({ ruleset: 'anti_ad', name: 'anti_ad', homepage: '', license: '', defaultEnabled: true });
+    compileJobs.push({
+      ruleset: 'anti_ad',
+      enabled: true,
+      inputs: values.domains.map((p) => resolve(p)),
+      // The compile report goes under Cargo's target/ (git-ignored, never packaged);
+      // the compiler prints a one-line summary of it after the rule count.
+      report: resolve(root, 'target', 'compile-report.json'),
+    });
+  }
+  if (compileJobs.length > 0) {
+    for (const job of compileJobs) {
+      if (ids.has(job.ruleset)) throw new Error('Reserved site ID: ' + job.ruleset);
+    }
     const defaultExceptionsPath = resolve(root, 'crates/domain-compiler/scoped-exceptions.json');
     const exceptionsPath = values.exceptions
       ? resolve(values.exceptions)
       : existsSync(defaultExceptionsPath)
         ? defaultExceptionsPath
         : null;
-    // The compile report goes under Cargo's target/ (git-ignored, never packaged);
-    // the compiler prints a one-line summary of it after the rule count.
-    const reportPath = resolve(root, 'target', 'compile-report.json');
-    const compilerArgs = [
-      'run',
-      '--quiet',
-      '--locked',
-      '-p',
-      'domain-compiler',
-      '--',
-      ...(exceptionsPath ? ['--exceptions', exceptionsPath] : []),
-      '--report',
-      reportPath,
-      ...values.domains.map((p) => resolve(p)),
-      resolve(out, 'anti_ad.json'),
-    ];
-    execFileSync('cargo', compilerArgs, { cwd: root, stdio: 'inherit' });
-    manifest.declarative_net_request.rule_resources.push({
-      id: 'anti_ad',
-      enabled: true,
-      path: 'anti_ad.json',
-    });
-    keepNames.add('anti_ad.json');
+    for (const job of compileJobs) {
+      const compilerArgs = [
+        'run',
+        '--quiet',
+        '--locked',
+        '-p',
+        'domain-compiler',
+        '--',
+        ...(exceptionsPath ? ['--exceptions', exceptionsPath] : []),
+        '--report',
+        job.report,
+        ...job.inputs,
+        resolve(out, job.ruleset + '.json'),
+      ];
+      execFileSync('cargo', compilerArgs, { cwd: root, stdio: 'inherit' });
+      // The popup counts blocked requests from matched rules, so it needs to know which
+      // static rules are allow rules (the scoped exceptions).
+      const compiled = JSON.parse(await readFile(resolve(out, job.ruleset + '.json'), 'utf8'));
+      const list = lists.find((entry) => entry.ruleset === job.ruleset);
+      list.rules = compiled.length;
+      list.allowRuleIds = compiled.filter((rule) => rule.action.type !== 'block').map((rule) => rule.id);
+      manifest.declarative_net_request.rule_resources.push({
+        id: job.ruleset,
+        enabled: job.enabled,
+        path: job.ruleset + '.json',
+      });
+      keepNames.add(job.ruleset + '.json');
+    }
   }
 
   if (!manifest.content_scripts.length) delete manifest.content_scripts;
@@ -626,38 +684,56 @@ async function main() {
     manifest.permissions = [];
   }
 
-  if (isProd && values.domains.length > 0) {
-    manifest.permissions.push('activeTab');
-    manifest.action = { default_popup: 'popup.html', default_title: 'Quietpage · 站点过滤' };
-    for (const name of ['popup.js', 'popup.html']) {
-      assets.set(name, await readSourceText(resolve(root, 'popup', name)));
-    }
-  }
-
-  if (isProd && dynamicSites.length > 0) {
+  // The background worker keeps the stored settings applied (list rulesets, pause and
+  // custom rules, site script registrations). Builds with block lists also get the popup,
+  // the options page and their translations.
+  const hasUi = isProd && compileJobs.length > 0;
+  const needsRuntime = hasUi || (isProd && dynamicSites.length > 0);
+  if (hasUi) manifest.permissions.push('activeTab');
+  if (needsRuntime) {
     if (!manifest.permissions.includes('declarativeNetRequest')) {
       manifest.permissions.unshift('declarativeNetRequest');
     }
+    manifest.permissions.push('storage');
+    const read = (path) => readSourceText(resolve(root, path));
+    const [pauseSyncTemplate, listsTemplate] = await Promise.all([read('runtime/pause-sync.js'), read('runtime/lists.js')]);
+    const sources = {
+      'background.js': await read('background.js'),
+      'pause-sync.js': bundlePauseSync(pauseSyncTemplate, dynamicSites),
+      'settings.js': await read('runtime/settings.js'),
+      'custom-rules.js': await read('runtime/custom-rules.js'),
+      'lists.js': bundleLists(listsTemplate, lists),
+    };
+    const swHash = createHash('sha256');
+    for (const name of RUNTIME_MODULES) {
+      swHash.update(sources[name]).update('\0');
+      assets.set(name, sources[name]);
+    }
+    manifest.background = { service_worker: `background.js?v=${swHash.digest('hex').slice(0, 8)}`, type: 'module' };
+  }
+  if (isProd && dynamicSites.length > 0) {
     manifest.permissions.push('scripting');
     manifest.host_permissions = [...new Set(dynamicSites.map((s) => s.origin + '/*'))].sort();
-    const [backgroundSource, pauseSyncTemplate] = await Promise.all([
-      readSourceText(resolve(root, 'background.js')),
-      readSourceText(resolve(root, 'runtime/pause-sync.js')),
-    ]);
-    const pauseSyncSource = bundlePauseSync(pauseSyncTemplate, dynamicSites);
-    const swVersion = createHash('sha256')
-      .update(backgroundSource)
-      .update('\0')
-      .update(pauseSyncSource)
-      .digest('hex')
-      .slice(0, 8);
-    manifest.background = { service_worker: `background.js?v=${swVersion}`, type: 'module' };
-    assets.set('background.js', backgroundSource);
-    assets.set('pause-sync.js', pauseSyncSource);
+  }
+  if (hasUi) {
+    manifest.default_locale = 'en';
+    manifest.description = '__MSG_extensionDescription__';
+    manifest.action = { default_popup: 'popup.html', default_title: '__MSG_actionTitle__' };
+    manifest.options_ui = { page: 'options.html', open_in_tab: true };
+    assets.set('i18n.js', await readSourceText(resolve(root, 'runtime/i18n.js')));
+    for (const name of UI_FILES) {
+      assets.set(name, await readSourceText(resolve(root, name.split('.')[0], name)));
+    }
+    for (const locale of (await readdir(resolve(root, 'locales'))).sort()) {
+      const messages = JSON.parse(await readFile(resolve(root, 'locales', locale, 'messages.json'), 'utf8'));
+      assets.set(`_locales/${locale}/messages.json`, JSON.stringify(messages, null, 2) + '\n');
+    }
   }
 
+  await rm(resolve(out, '_locales'), { recursive: true, force: true });
   for (const [name, body] of assets) {
-    keepNames.add(name);
+    keepNames.add(name.split('/')[0]);
+    await mkdir(dirname(resolve(out, name)), { recursive: true });
     await writeFile(resolve(out, name), body);
   }
   await writeFile(resolve(out, 'manifest.json'), JSON.stringify(manifest, null, 2));

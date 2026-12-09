@@ -40,6 +40,9 @@ async function copySourceTree(destDir) {
     'package.json',
     'build.mjs',
     'background.js',
+    'lists.lock.json',
+    'locales',
+    'options',
     'popup',
     'runtime',
     'rules',
@@ -141,8 +144,14 @@ describe('package-candidate CLI', () => {
       'background.js',
       'popup/popup.html',
       'popup/popup.js',
+      'options/options.html',
+      'options/options.js',
       'runtime/reader.js',
       'runtime/pause-sync.js',
+      'runtime/settings.js',
+      'runtime/custom-rules.js',
+      'runtime/lists.js',
+      'runtime/i18n.js',
       'runtime/cleaners/json-cleaner.js',
       'runtime/cleaners/shadow-card-filter.js',
     ];
@@ -164,6 +173,9 @@ describe('package-candidate CLI', () => {
       writeFile(easylistA, FIXED_EASYLIST, 'utf8'),
       writeFile(domainsB, FIXED_DOMAINS, 'utf8'),
       writeFile(easylistB, FIXED_EASYLIST, 'utf8'),
+      // The default build compiles every list in lists.lock.json.
+      ...[srcA, srcB].flatMap((src) => ['easyprivacy.txt', 'easylistchina.txt']
+        .map((name) => writeFile(join(src, name), FIXED_EASYLIST, 'utf8'))),
     ]);
     const older = new Date('2024-01-02T03:04:05Z');
     await utimes(domainsB, older, older);
@@ -195,14 +207,25 @@ describe('package-candidate CLI', () => {
     assert.deepEqual(
       parsedZip.map((e) => e.name),
       [
+        '_locales/en/messages.json',
+        '_locales/zh_CN/messages.json',
         'amazon_au.css',
         'anti_ad.json',
         'background.js',
+        'custom-rules.js',
+        'easylist.json',
+        'easylist_china.json',
+        'easyprivacy.json',
+        'i18n.js',
+        'lists.js',
         'manifest.json',
         'msn.js',
+        'options.html',
+        'options.js',
         'pause-sync.js',
         'popup.html',
         'popup.js',
+        'settings.js',
         'trademe.css',
       ],
     );

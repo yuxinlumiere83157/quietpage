@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 async function setupWorkspace(t) {
   const dir = await mkdtemp(join(tmpdir(), 'quietpage-rule-build-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const name of ['build.mjs', 'runtime', 'package.json', 'popup', 'background.js']) {
+  for (const name of ['build.mjs', 'runtime', 'package.json', 'popup', 'options', 'locales', 'background.js']) {
     await cp(new URL('../../' + name, import.meta.url), join(dir, name), { recursive: true });
   }
   await mkdir(join(dir, 'rules'));
@@ -142,17 +142,17 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   await exec(process.execPath, ['build.mjs', '--mode', 'prod'], { cwd: dir });
   const prodManifest = JSON.parse(await readFile(join(dir, 'dist', 'manifest.json'), 'utf8'));
   assert.equal(prodManifest.content_scripts, undefined);
-  assert.deepEqual(prodManifest.permissions, ['declarativeNetRequest', 'scripting']);
+  assert.deepEqual(prodManifest.permissions, ['declarativeNetRequest', 'storage', 'scripting']);
   assert.deepEqual(prodManifest.host_permissions, ['http://beta.example/*', 'https://alpha.example/*']);
   assert.equal(prodManifest.background?.type, 'module');
   assert.match(prodManifest.background?.service_worker || '', /^background\.js\?v=[0-9a-f]{8}$/);
 
-  const [bgStat, syncStat, syncCode] = await Promise.all([
-    stat(join(dir, 'dist', 'background.js')),
-    stat(join(dir, 'dist', 'pause-sync.js')),
-    readFile(join(dir, 'dist', 'pause-sync.js'), 'utf8'),
-  ]);
-  assert.ok(bgStat.size + syncStat.size <= 8192, `background.js + pause-sync.js exceeded 8 KiB: ${bgStat.size + syncStat.size}`);
+  const runtimeFiles = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js'];
+  const runtimeBytes = (await Promise.all(runtimeFiles.map(name => stat(join(dir, 'dist', name)))))
+    .reduce((sum, info) => sum + info.size, 0);
+  assert.ok(runtimeBytes <= 32768, `background modules exceeded 32 KiB: ${runtimeBytes}`);
+  assert.equal(prodManifest.action, undefined, 'no popup without block lists');
+  const syncCode = await readFile(join(dir, 'dist', 'pause-sync.js'), 'utf8');
   assert.match(syncCode, /"id":"alpha"/);
   assert.match(syncCode, /"js":"alpha\.js"/);
   assert.match(syncCode, /"css":"alpha\.css"/);
@@ -160,7 +160,7 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   assert.match(syncCode, /"css":"beta\.css"/);
   assert.doesNotMatch(syncCode, /block_only/);
 
-  // 3. --mode prod with --domains includes activeTab + popup alongside scripting
+  // 3. --mode prod with --domains adds the popup, options page and translations
   const tempDomains = join(dir, 'domains.txt');
   const tempOut = join(dir, 'dist-with-domains');
   await writeFile(tempDomains, 'ads.example\n');
@@ -172,15 +172,18 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   );
   const fullProdManifest = JSON.parse(await readFile(join(tempOut, 'manifest.json'), 'utf8'));
   assert.equal(fullProdManifest.content_scripts, undefined);
-  assert.deepEqual(fullProdManifest.permissions, ['declarativeNetRequest', 'activeTab', 'scripting']);
+  assert.deepEqual(fullProdManifest.permissions, ['declarativeNetRequest', 'activeTab', 'storage', 'scripting']);
   assert.deepEqual(fullProdManifest.host_permissions, ['http://beta.example/*', 'https://alpha.example/*']);
   assert.equal(fullProdManifest.background?.type, 'module');
-  assert.equal(fullProdManifest.background?.service_worker, prodManifest.background.service_worker);
+  assert.match(fullProdManifest.background?.service_worker || '', /^background\.js\?v=[0-9a-f]{8}$/);
+  assert.deepEqual(fullProdManifest.options_ui, { page: 'options.html', open_in_tab: true });
+  assert.equal(fullProdManifest.default_locale, 'en');
   const [popupHtmlStat, popupJsStat] = await Promise.all([
     stat(join(tempOut, 'popup.html')),
     stat(join(tempOut, 'popup.js')),
   ]);
-  assert.ok(popupHtmlStat.size + popupJsStat.size <= 8192, `popup exceeded 8 KiB: ${popupHtmlStat.size + popupJsStat.size}`);
+  assert.ok(popupHtmlStat.size + popupJsStat.size <= 12288, `popup exceeded 12 KiB: ${popupHtmlStat.size + popupJsStat.size}`);
+  for (const locale of ['en', 'zh_CN']) await stat(join(tempOut, '_locales', locale, 'messages.json'));
 
   // 4. --mode demo keeps static content_scripts unchanged
   await exec(process.execPath, ['build.mjs', '--mode', 'demo'], { cwd: dir });
@@ -221,8 +224,14 @@ test('build CLI produces byte-identical LF outputs regardless of CRLF or LF sour
     'background.js',
     'popup/popup.html',
     'popup/popup.js',
+    'options/options.html',
+    'options/options.js',
     'runtime/reader.js',
     'runtime/pause-sync.js',
+    'runtime/settings.js',
+    'runtime/custom-rules.js',
+    'runtime/lists.js',
+    'runtime/i18n.js',
     'runtime/cleaners/json-cleaner.js',
     'runtime/cleaners/shadow-card-filter.js',
   ];
@@ -257,12 +266,18 @@ test('build CLI produces byte-identical LF outputs regardless of CRLF or LF sour
   for (const file of [
     'anti_ad.json',
     'background.js',
+    'custom-rules.js',
+    'i18n.js',
+    'lists.js',
     'literal_site.js',
     'manifest.json',
     'msn.js',
+    'options.html',
+    'options.js',
     'pause-sync.js',
     'popup.html',
     'popup.js',
+    'settings.js',
   ]) {
     const a = await readFile(join(lfDir, 'dist', file));
     const b = await readFile(join(crlfDir, 'dist', file));

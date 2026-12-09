@@ -1,66 +1,115 @@
-const dnr = chrome.declarativeNetRequest;
+import { localize, t } from './i18n.js';
+import { LISTS } from './lists.js';
+import { CUSTOM_RULE_FIRST_ID, loadSettings, updateSettings } from './settings.js';
+import { compileCustomRules } from './custom-rules.js';
+
 const button = document.querySelector('#toggle');
 const status = document.querySelector('#status');
+let tab;
 let origin;
-let paused;
+let settings;
+let activity = { blocked: 0, matches: [], error: null };
 
-function siteRule(rule) {
-  return rule.priority === 100 && rule.action.type === 'allowAllRequests'
-    && rule.condition.urlFilter === '|' + origin + '/'
-    && rule.condition.resourceTypes?.length === 1 && rule.condition.resourceTypes[0] === 'main_frame';
+localize();
+
+function setStatus(state, text) {
+  status.dataset.state = state;
+  status.textContent = text;
 }
 
 async function render(changed = false) {
-  paused = (await dnr.getDynamicRules()).some(siteRule);
-  status.textContent = (paused ? '此站点已暂停过滤。' : '此站点已开启过滤。')
-    + (changed ? '刷新页面后生效。' : '');
-  button.textContent = paused ? '恢复此站点' : '暂停此站点';
+  settings = await loadSettings();
+  const paused = settings.pausedOrigins.includes(origin);
+  setStatus(changed ? 'changed' : paused ? 'paused' : 'active',
+    t(paused ? 'statusPaused' : 'statusActive') + (changed ? ' ' + t('statusReload') : ''));
+  button.dataset.action = paused ? 'resume' : 'pause';
+  button.textContent = t(paused ? 'resumeSite' : 'pauseSite');
   button.hidden = false;
 }
 
+/**
+ * What each matched rule is. Dynamic rules are the pause rules (ids below
+ * CUSTOM_RULE_FIRST_ID) and the custom rules in order; static rules belong to a list.
+ */
+function describeMatches(rulesMatchedInfo) {
+  const custom = compileCustomRules(settings.customRules);
+  const groups = new Map();
+  let blocked = 0;
+  for (const { rule: { ruleId, rulesetId } } of rulesMatchedInfo) {
+    let label;
+    let allow;
+    if (rulesetId === '_dynamic') {
+      const index = ruleId - CUSTOM_RULE_FIRST_ID;
+      if (index < 0) {
+        label = t('matchPause');
+        allow = true;
+      } else {
+        label = t('matchCustom', custom.sources[index] ?? '#' + ruleId);
+        allow = custom.rules[index]?.action.type === 'allow';
+      }
+    } else {
+      const list = LISTS.find(entry => entry.ruleset === rulesetId);
+      label = t('matchList', list?.name ?? rulesetId, ruleId);
+      allow = list?.allowRuleIds.includes(ruleId) ?? false;
+    }
+    if (!allow) blocked++;
+    const key = rulesetId + ':' + ruleId;
+    const group = groups.get(key) ?? { label: allow ? label + ' ' + t('matchAllowSuffix') : label, count: 0 };
+    group.count++;
+    groups.set(key, group);
+  }
+  return { blocked, matches: [...groups.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) };
+}
+
+async function renderActivity() {
+  const section = document.querySelector('#activity');
+  const list = document.querySelector('#matches');
+  const note = document.querySelector('#matches-note');
+  try {
+    const { rulesMatchedInfo } = await chrome.declarativeNetRequest.getMatchedRules({ tabId: tab.id });
+    activity = { ...describeMatches(rulesMatchedInfo), error: null };
+  } catch (error) {
+    activity = { blocked: 0, matches: [], error: error.message };
+  }
+  section.hidden = false;
+  document.querySelector('#count').textContent = activity.error ? '' : t('blockedCount', activity.blocked);
+  list.replaceChildren(...activity.matches.map(({ label, count }) => {
+    const item = document.createElement('li');
+    item.textContent = count > 1 ? `${label} ×${count}` : label;
+    return item;
+  }));
+  note.hidden = activity.matches.length > 0;
+  note.textContent = t(activity.error ? 'matchesUnavailable' : 'matchesNone');
+}
+
+function diagnostics() {
+  const { version } = chrome.runtime.getManifest();
+  const custom = compileCustomRules(settings?.customRules ?? '');
+  const lines = [
+    `Quietpage ${version}`,
+    `URL: ${tab?.url ?? ''}`,
+    `Browser: ${navigator.userAgent}`,
+    `Lists: ${LISTS.map(list => `${list.name} (${settings?.lists[list.ruleset] ? 'on' : 'off'})`).join(', ')}`,
+    `Custom rules: ${custom.rules.length} active, ${custom.errors.length} skipped`,
+    `Site paused: ${origin && settings ? settings.pausedOrigins.includes(origin) : 'n/a'}`,
+  ];
+  if (activity.error) {
+    lines.push(`Matched rules: unavailable (${activity.error})`);
+  } else {
+    lines.push(`Blocked on this page: ${activity.blocked}`, 'Matched rules:');
+    for (const { label, count } of activity.matches) lines.push(`  ${label} x${count}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 button.addEventListener('click', async () => {
-  const shouldPause = !paused;
+  const pause = button.dataset.action === 'pause';
   button.disabled = true;
   try {
-    await navigator.locks.request('site-pause', async () => {
-      const sync = chrome.scripting && (await import('./pause-sync.js')).syncSiteScripts;
-      const rules = await dnr.getDynamicRules();
-      const existing = rules.filter(siteRule);
-      let addedRuleId = null;
-      let removedRules = [];
-      if (shouldPause && !existing.length) {
-        const used = new Set(rules.map(rule => rule.id));
-        let id = 1;
-        while (used.has(id)) id++;
-        await dnr.updateDynamicRules({addRules: [{id, priority: 100, action: {type: 'allowAllRequests'},
-          condition: {urlFilter: '|' + origin + '/', resourceTypes: ['main_frame']}}]});
-        addedRuleId = id;
-      } else if (!shouldPause && existing.length) {
-        removedRules = existing;
-        await dnr.updateDynamicRules({removeRuleIds: existing.map(rule => rule.id)});
-      }
-      if (sync) {
-        try {
-          await sync();
-        } catch (error) {
-          const failures = [error.message];
-          try {
-            if (addedRuleId !== null) {
-              await dnr.updateDynamicRules({removeRuleIds: [addedRuleId]});
-            } else if (removedRules.length) {
-              await dnr.updateDynamicRules({addRules: removedRules});
-            }
-          } catch (rollbackError) {
-            failures.push('恢复网络规则失败：' + rollbackError.message);
-          }
-          try {
-            await sync();
-          } catch (syncError) {
-            failures.push('恢复站点脚本失败：' + syncError.message);
-          }
-          throw new Error(failures.join('。'));
-        }
-      }
+    await updateSettings(draft => {
+      draft.pausedOrigins = pause
+        ? [...draft.pausedOrigins, origin]
+        : draft.pausedOrigins.filter(paused => paused !== origin);
     });
     await render(true);
   } catch (error) {
@@ -68,25 +117,37 @@ button.addEventListener('click', async () => {
       await render();
     } catch (readError) {
       button.hidden = true;
-      status.textContent = '无法确认过滤状态，请重新打开弹窗。' + readError.message;
+      setStatus('error', t('statusUnknown', readError.message));
       return;
     }
-    status.textContent = '更改失败，请重试。' + error.message;
+    setStatus('error', t('statusChangeFailed', error.message));
   } finally {
     button.disabled = false;
   }
 });
 
+document.querySelector('#copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(diagnostics());
+    setStatus('copied', t('diagnosticsCopied'));
+  } catch (error) {
+    setStatus('error', t('copyFailed', error.message));
+  }
+});
+document.querySelector('#options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
 try {
-  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url && new URL(tab.url);
   if (url && ['http:', 'https:'].includes(url.protocol)) {
     origin = url.origin;
     document.querySelector('#origin').textContent = origin;
     await render();
+    await renderActivity();
   } else {
-    status.textContent = '请在 HTTP 或 HTTPS 网页中打开。';
+    settings = await loadSettings();
+    setStatus('unsupported', t('statusUnsupported'));
   }
 } catch (error) {
-  status.textContent = '无法读取站点。' + error.message;
+  setStatus('error', t('statusReadFailed', error.message));
 }
