@@ -15,6 +15,8 @@
     "smoke:msn:live": "node tests/pause/msn-live.mjs",
     "smoke:msn": "node tests/pause/smoke.mjs --msn",
     "smoke:pause": "node tests/pause/smoke.mjs",
+    "smoke:settings": "node tests/pause/smoke.mjs --settings",
+    "smoke:upgrade": "node tests/pause/smoke.mjs --upgrade",
     "perf": "node tests/perf/benchmark.mjs",
     "smoke": "node build.mjs --mode demo --lists lists.lock.json && node smoke.mjs"
   }
