@@ -67,7 +67,7 @@ The cost is duplicated hosts: in the current build 111,324 distinct request doma
 `runtime/settings.js` keeps one versioned object under the `settings` key of `chrome.storage.local`:
 
 ```json
-{ "version": 1, "lists": { "anti_ad": true, "easylist": true, "easyprivacy": true, "easylist_china": false },
+{ "version": 1, "lists": { "anti_ad": true, "easylist": true, "easyprivacy": true, "easylist_china": true },
   "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^" }
 ```
 

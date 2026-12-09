@@ -588,7 +588,7 @@ async function runSettingsSmoke() {
       await delay(50);
     }
     const diagnostics = await popupEval('navigator.clipboard.readText()');
-    for (const line of ['URL: ' + site + '/', 'Lists: anti-AD (on), EasyList (on), EasyPrivacy (on), EasyList China (off)',
+    for (const line of ['URL: ' + site + '/', 'Lists: anti-AD (on), EasyList (on), EasyPrivacy (on), EasyList China (on)',
       'Custom rules: 2 active, 1 skipped', 'Blocked on this page: 1']) {
       assert.ok(diagnostics.includes(line), 'diagnostics: ' + line + '\n' + diagnostics);
     }
@@ -613,7 +613,7 @@ async function runSettingsSmoke() {
     await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
     await ctl.evaluate("document.querySelector('#lists input[data-ruleset=easylist]').click()");
     await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
-    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easyprivacy']);
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
 
     // Import replaces everything; a bad file is rejected without changes.
     const importFile = async text => ctl.evaluate(`(() => {
@@ -625,7 +625,7 @@ async function runSettingsSmoke() {
     })()`);
     await importFile('{"version":1}');
     await ctl.waitFor("document.querySelector('#backup-status').dataset.state === 'error'");
-    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easyprivacy']);
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
     await importFile(JSON.stringify({format: 'quietpage-settings', version: 1,
       lists: {anti_ad: true, easylist: true, easyprivacy: false, easylist_china: true},
       pausedOrigins: ['https://www.example.com'], customRules: ''}));
@@ -693,7 +693,7 @@ async function runUpgradeSmoke() {
       }
     };
     await ctl.reloadExtension();
-    await waitForRulesets(['anti_ad', 'easylist', 'easyprivacy']);
+    await waitForRulesets(['anti_ad', 'easylist', 'easylist_china', 'easyprivacy']);
     await ctl.openPopup(origin);
     await ctl.waitFor("document.querySelector('#toggle').dataset.action === 'resume'");
     const settings = await ctl.evaluate("chrome.storage.local.get('settings').then(items => items.settings)");
@@ -709,7 +709,7 @@ async function runUpgradeSmoke() {
     await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
     await ctl.reloadExtension();
     await delay(500);
-    await waitForRulesets(['anti_ad', 'easyprivacy']);
+    await waitForRulesets(['anti_ad', 'easylist_china', 'easyprivacy']);
     await fixture.check(ctl, origin, true);
     console.log('List switch and pause kept across a further reload');
 

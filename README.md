@@ -10,16 +10,16 @@ The block rules are compiled at build time by a Rust tool from pinned snapshots 
 
 ## Features
 
-- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,851 static rules in 4 lists, 5,952 of them in the lists that are on by default.
+- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,851 static rules in 4 lists, all on by default.
 
   | List | Default | Rules | Whole-domain hosts | Rules restricted to resource types | Host-and-path rules | Allow rules |
   |---|---|---|---|---|---|---|
   | anti-AD | on | 205 | 101,242 | 0 | 0 | 2 |
   | EasyList | on | 1,763 | 48,982 | 12 | 1,653 | 0 |
   | EasyPrivacy | on | 3,984 | 11,682 | 17 | 3,939 | 0 |
-  | EasyList China | off | 2,899 | 5,918 | 7 | 2,880 | 0 |
+  | EasyList China | on | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
-  Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. The two allow rules are narrowly scoped exceptions for documented false positives (third-party images on two sites). EasyList China is off by default: it targets Chinese-language sites, and anti-AD, which is on, already blocks about half of its hosts. Turn it on if you often visit such sites.
+  Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. The two allow rules are narrowly scoped exceptions for documented false positives (third-party images on two sites). EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
 - **Custom rules.** Adblock Plus network rules entered in the settings page: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions. Unsupported lines are listed with their line number and the reason. Exceptions take precedence over all list rules.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.

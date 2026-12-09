@@ -49,6 +49,8 @@ export function totalRules(lists) {
 export function expectedPhrases(lists, pins) {
   const all = fmt(totalRules(lists));
   const onByDefault = fmt(totalRules(lists.filter(list => list.defaultEnabled)));
+  // With every list on by default the table rows say so; there is no separate subtotal.
+  const someOff = lists.some(list => !list.defaultEnabled);
   const row = (list, on, off) => {
     const c = list.counts;
     return `| ${list.name} | ${list.defaultEnabled ? on : off} | ${[c.total, c.wholeDomainHosts, c.typedRules, c.pathRules, c.allowRules].map(fmt).join(' | ')} |`;
@@ -56,14 +58,14 @@ export function expectedPhrases(lists, pins) {
   return {
     'README.md': [
       `${all} static rules in ${lists.length} lists`,
-      `${onByDefault} of them in the lists that are on by default`,
+      ...(someOff ? [`${onByDefault} of them in the lists that are on by default`] : []),
       ...lists.map(list => row(list, 'on', 'off')),
       `(version ${pins.version})`,
       ...pins.phrases,
     ],
     'README.zh-CN.md': [
       `${lists.length} 个列表共 ${all} 条静态规则`,
-      `默认开启的列表共 ${onByDefault} 条`,
+      ...(someOff ? [`默认开启的列表共 ${onByDefault} 条`] : []),
       ...lists.map(list => row(list, '开启', '关闭')),
       `（${pins.version}）`,
       ...pins.phrases,

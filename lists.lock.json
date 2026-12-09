@@ -62,7 +62,7 @@
       "name": "EasyList China",
       "repository": "easylist/easylistchina",
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
-      "defaultEnabled": false,
+      "defaultEnabled": true,
       "commit": "59b2f6605be784ac1bab81dbcce9ae2994ac1f85",
       "output": "easylistchina.txt",
       "files": [

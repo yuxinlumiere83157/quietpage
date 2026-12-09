@@ -68,6 +68,14 @@ describe('check-docs-counts', () => {
     assert.ok(phrases['README.zh-CN.md'].includes('默认开启的列表共 1,880 条'));
   });
 
+  it('leaves out the on-by-default subtotal when every list is on by default', () => {
+    const lists = listsWith(countsFromBuild(rules, report)).map(list => ({ ...list, defaultEnabled: true }));
+    const phrases = expectedPhrases(lists, pins);
+    assert.ok(phrases['README.md'].includes('| Two | on | 3 | 0 | 0 | 3 | 0 |'));
+    assert.ok(!phrases['README.md'].some(p => p.includes('on by default')));
+    assert.ok(!phrases['README.zh-CN.md'].some(p => p.includes('默认开启的列表共')));
+  });
+
   it('reports every stale README phrase after a list refresh', () => {
     const lists = listsWith(countsFromBuild(rules, report));
     const stale = docsFor(listsWith({ ...lists[0].counts, total: 4, pathRules: 0 }));

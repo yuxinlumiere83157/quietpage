@@ -20,7 +20,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- Each block list is compiled into its own static ruleset (8,851 rules in four lists; anti-AD, EasyList and EasyPrivacy on by default, EasyList China off). Previously anti-AD and EasyList were merged into one ruleset of 1,880 rules.
+- Each block list is compiled into its own static ruleset (8,851 rules in four lists, all on by default). Previously anti-AD and EasyList were merged into one ruleset of 1,880 rules.
 - Settings are kept in `chrome.storage.local` and applied by the background worker on install, update and browser start; sites paused with 0.1.0 are carried over.
 - The extension now has a background worker and the `storage` permission in every build that has the popup.
 
