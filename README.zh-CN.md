@@ -19,7 +19,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
   | EasyPrivacy | 开启 | 3,984 | 11,709 | 17 | 3,939 | 0 |
   | EasyList China | 开启 | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
-  整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。两条放行规则范围很窄，用于两个网站上已确认的第三方图片误拦。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
+  整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。放行规则是范围很窄的例外，用于已确认的误拦，列在 `crates/domain-compiler/scoped-exceptions.json` 中；目前没有。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
 - **自定义规则**：在设置页中输入 Adblock Plus 网络规则：`||host^` 和 `||host/path`，支持 `$third-party` 和资源类型选项，以及 `@@` 例外。不支持的行会列出行号和原因。例外优先于所有名单规则。
 - **MSN**（`www.msn.com`）：清洗页面读取的 JSON，去掉快捷栏中的赞助图标；在页面的 Shadow DOM 中隐藏新闻流里的赞助卡片。
 - **Trade Me**（`www.trademe.co.nz`）：在 Marketplace 搜索的图库视图中隐藏标有 "Sponsored" 的商品。

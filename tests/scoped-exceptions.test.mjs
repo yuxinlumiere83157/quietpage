@@ -14,6 +14,18 @@ const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BUILD_SCRIPT = resolve(REPO_ROOT, 'build.mjs');
 const RULES_DIR = resolve(REPO_ROOT, 'rules');
 
+/** Two scoped image exceptions, so the tests do not depend on the repository's own file. */
+const EXCEPTIONS = [
+  { initiatorDomain: 'tokenlon.im', requestDomain: 'aws-v2-cdn.token.im', resourceTypes: ['image'], reason: 'Test fixture' },
+  { initiatorDomain: 'faq-ru.kaiten.site', requestDomain: 'files.kaiten.ru', resourceTypes: ['image'], reason: 'Test fixture' },
+];
+
+async function writeExceptions(workDir) {
+  const path = resolve(workDir, 'scoped-exceptions.json');
+  await writeFile(path, JSON.stringify(EXCEPTIONS, null, 2) + '\n');
+  return path;
+}
+
 function domainMatches(host, entry) {
   return host === entry || host.endsWith('.' + entry);
 }
@@ -76,6 +88,7 @@ describe('scoped image exceptions (build + DNR semantics + budget)', () => {
       const easylistPath = resolve(workDir, 'easylist.txt');
       const outA = resolve(workDir, 'dist-a');
       const outB = resolve(workDir, 'dist-b');
+      const exceptionsPath = await writeExceptions(workDir);
 
       await writeFile(
         domainsPath,
@@ -95,7 +108,7 @@ describe('scoped image exceptions (build + DNR semantics + budget)', () => {
       for (const outDir of [outA, outB]) {
         await execFileAsync(
           process.execPath,
-          [BUILD_SCRIPT, '--mode', 'prod', '--out', outDir, '--domains', domainsPath, '--domains', easylistPath],
+          [BUILD_SCRIPT, '--mode', 'prod', '--out', outDir, '--domains', domainsPath, '--domains', easylistPath, '--exceptions', exceptionsPath],
           { cwd: REPO_ROOT, env: { ...process.env, CARGO_NET_OFFLINE: 'true' }, windowsHide: true },
         );
       }
@@ -294,7 +307,7 @@ describe('scoped image exceptions (build + DNR semantics + budget)', () => {
 
       await execFileAsync(
         process.execPath,
-        [BUILD_SCRIPT, '--mode', 'prod', '--out', outDir, '--domains', domainsPath],
+        [BUILD_SCRIPT, '--mode', 'prod', '--out', outDir, '--domains', domainsPath, '--exceptions', await writeExceptions(workDir)],
         { cwd: REPO_ROOT, env: { ...process.env, CARGO_NET_OFFLINE: 'true' }, windowsHide: true },
       );
 

@@ -10,6 +10,10 @@ All notable changes to this project are documented in this file. The format is b
 
 - Updated the block lists: anti-AD to `593d3d7`, EasyList to `a8fc9d3`, EasyPrivacy to `a8fc9d3` (8,855 rules).
 
+### Removed
+
+- The scoped allow rules for third-party images on tokenlon.im and faq-ru.kaiten.site: the updated anti-AD list no longer blocks `aws-v2-cdn.token.im` or `files.kaiten.ru`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
