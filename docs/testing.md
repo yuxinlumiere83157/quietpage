@@ -56,6 +56,8 @@ pnpm run smoke:cosmetic                     # element hiding on offline fixture 
 
 Each replay serves a sanitized fixture under the real site URL (intercepted locally), loads `dist`, and toggles pause through the extension popup.
 
+The replays check the site rules alone, so they first switch every block list off in the options page (`tests/list-switches.mjs`). EasyList's own element hiding rules for msn.com and trademe.co.nz are broader than the site rules: `[id^="nativead"]` and `.tm-display-s-listing__cards-flex:has(tm-sponsored-listings-tag)` also hide two of the counterexamples that the site rules must leave visible (an MSN card moved out of the feed, and a Trade Me card with the sponsored tag nested deeper than its direct child). With `--keep-lists` the replays run with the lists on: the site rules then hide the same promoted cards, and those two counterexamples are hidden as well. The Amazon AU replay passes either way. `lifecycle.mjs` takes the same option.
+
 ```sh
 node tests/msn-feed/replay.mjs --real-fixture --extension dist --site-url https://www.msn.com/en-nz
 node tests/trademe/replay.mjs --extension dist

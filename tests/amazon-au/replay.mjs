@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { attachPageSession, closeBrowserCleanly, launchBrowser } from '../perf/benchmark.mjs';
 import { DEFAULT_BROWSER, DEFAULT_DIST_DIR } from '../perf/lib.mjs';
+import { setAllListsEnabled } from '../list-switches.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const FIXTURE_PATH = join(REPO_ROOT, 'tests/fixtures/sites/amazon-au/dom-fixture.html');
@@ -22,8 +23,9 @@ function parseArgs(argv, env = process.env) {
     const a = argv[i];
     if (a === '--extension' || a === '--dist') opts.distDir = resolve(argv[++i]);
     else if (a === '--browser') opts.browser = argv[++i];
+    else if (a === '--keep-lists') opts.keepLists = true;
     else if (a === '-h' || a === '--help') {
-      console.log('Usage: node tests/amazon-au/replay.mjs [--extension <distDir>] [--browser <path>]');
+      console.log('Usage: node tests/amazon-au/replay.mjs [--extension <distDir>] [--browser <path>] [--keep-lists]');
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${a}`);
@@ -292,6 +294,8 @@ async function main() {
   const session = await createSession(opts, profileDir);
 
   try {
+    // Site rules alone; see tests/list-switches.mjs.
+    if (!opts.keepLists) await setAllListsEnabled(session, false);
     const version = await session.cdp.send('Browser.getVersion');
 
     // 1. Verify dynamic registrations: amazon_au:css only (no amazon_au:js), msn:js & trademe:css intact
