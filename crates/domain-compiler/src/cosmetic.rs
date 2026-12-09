@@ -3,6 +3,7 @@
 //! Compiled:
 //! - `##selector`: hide on every site (generic);
 //! - `a.test,b.test##selector`: hide on those sites and their subdomains;
+//! - `name.*` in the domain list: any site `name.<suffix>` (see [`level_keys`]);
 //! - `~a.test` in the domain list: not on that site (for a generic rule, an
 //!   exception on that site);
 //! - `a.test#@#selector` and `#@#selector`: element hiding exceptions;
@@ -13,7 +14,8 @@
 //! Extended syntax (`#?#`, `:has-text()`, …) is counted as
 //! [`SkipReason::Procedural`], script and style injection (`#$#`, `#%#`,
 //! `##+js(…)`) as [`SkipReason::Scriptlet`], and selectors that fail CSS
-//! validation as [`SkipReason::InvalidSelector`].
+//! validation as [`SkipReason::InvalidSelector`]. Wildcard exclusions
+//! (`~name.*`) and wildcards in page exceptions are not supported.
 //!
 //! Each list is compiled on its own, like the network rules: exceptions only
 //! apply to the rules of the same list.
@@ -76,26 +78,110 @@ enum PageException {
     ElemHide,
 }
 
-/// The sites of a domain list: `a.test,~b.a.test`.
+/// Second-level labels under which country code domains commonly register
+/// names (`co.uk`, `com.au`). A wildcard site `name.*` matches `name` followed
+/// by one label, or by two labels when the first of them is in this set. This
+/// approximates the public suffixes without shipping the Public Suffix List;
+/// the extension's runtime (`runtime/cosmetic.js`) uses the same set.
+pub const WILDCARD_SUFFIX_LABELS: [&str; 17] = [
+    "ac", "co", "com", "edu", "go", "gob", "gov", "ltd", "me", "mil", "ne", "net", "nic", "or",
+    "org", "plc", "sch",
+];
+
+/// The site keys that match one host level, most specific first: the level
+/// itself, then `name.*` for a one-label suffix, then `name.*` for a two-label
+/// suffix listed in [`WILDCARD_SUFFIX_LABELS`].
+///
+/// ```
+/// use domain_compiler::level_keys;
+///
+/// assert_eq!(level_keys("amazon.co.uk"), ["amazon.co.uk", "amazon.co.*", "amazon.*"]);
+/// assert_eq!(level_keys("amazon.de"), ["amazon.de", "amazon.*"]);
+/// assert_eq!(level_keys("shop.example.uk"), ["shop.example.uk", "shop.example.*"]);
+/// assert_eq!(level_keys("test"), ["test"]);
+/// ```
+pub fn level_keys(level: &str) -> Vec<String> {
+    let mut keys = vec![level.to_owned()];
+    let labels: Vec<&str> = level.split('.').collect();
+    let n = labels.len();
+    if n >= 2 {
+        keys.push(format!("{}.*", labels[..n - 1].join(".")));
+    }
+    if n >= 3 && WILDCARD_SUFFIX_LABELS.contains(&labels[n - 2]) {
+        keys.push(format!("{}.*", labels[..n - 2].join(".")));
+    }
+    keys
+}
+
+/// The levels of a host, nearest first: the host, then its ancestors.
+fn levels(host: &Domain) -> impl Iterator<Item = &str> {
+    std::iter::once(host.as_str()).chain(host.ancestors())
+}
+
+/// One included site of a domain list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Site {
+    /// `a.test`: that site and its subdomains.
+    Exact(Domain),
+    /// `name.*` (stored as `name.*`): every `name.<suffix>` site and its
+    /// subdomains.
+    Wildcard(String),
+}
+
+impl Site {
+    fn parse(entry: &str) -> Option<Site> {
+        match entry.strip_suffix(".*") {
+            // The name must be a valid host once a suffix is added.
+            Some(name) => Domain::try_from(format!("{name}.test").as_str())
+                .ok()
+                .map(|_| Site::Wildcard(format!("{}.*", name.to_ascii_lowercase()))),
+            None => Domain::try_from(entry).ok().map(Site::Exact),
+        }
+    }
+
+    /// The key of this site in the output's `sites` map.
+    fn key(&self) -> &str {
+        match self {
+            Site::Exact(domain) => domain.as_str(),
+            Site::Wildcard(key) => key,
+        }
+    }
+
+    /// True if this site's rules apply on `host`.
+    fn covers(&self, host: &Domain) -> bool {
+        match self {
+            Site::Exact(site) => host.is_within(site),
+            Site::Wildcard(key) => levels(host).any(|level| level_keys(level).contains(key)),
+        }
+    }
+}
+
+/// The sites of a domain list: `a.test,name.*,~b.a.test`.
 #[derive(Debug, Default)]
 struct DomainList {
-    include: BTreeSet<Domain>,
+    include: BTreeSet<Site>,
     exclude: BTreeSet<Domain>,
-    /// Some entry was not a valid domain (regular expression, wildcard, IDN, …).
+    /// Some entry was not a valid domain (regular expression, IDN, wildcard
+    /// exclusion, …).
     had_invalid: bool,
+    /// Some entry was a wildcard exclusion (`~name.*`).
+    had_wildcard_exclusion: bool,
 }
 
 impl DomainList {
     /// Whether a rule with this domain list applies on `host`: the most specific
-    /// entry that `host` is within decides; with none, only a rule without
-    /// included sites applies.
+    /// entry that `host` is within decides (the longest matching host level;
+    /// within a level an exact site before `name.*`); with none, only a rule
+    /// without included sites applies.
     fn applies_to(&self, host: &Domain) -> bool {
-        for level in std::iter::once(host.as_str()).chain(host.ancestors()) {
-            if self.include.contains(level) {
-                return true;
-            }
+        for level in levels(host) {
             if self.exclude.contains(level) {
                 return false;
+            }
+            for key in level_keys(level) {
+                if self.include.iter().any(|site| site.key() == key) {
+                    return true;
+                }
             }
         }
         self.include.is_empty()
@@ -109,18 +195,23 @@ fn parse_domain_list(text: &str, separator: char) -> DomainList {
         .map(str::trim)
         .filter(|e| !e.is_empty())
     {
-        let (negated, name) = match entry.strip_prefix('~') {
-            Some(name) => (true, name),
-            None => (false, entry),
-        };
-        match Domain::try_from(name) {
-            Ok(domain) if negated => {
-                list.exclude.insert(domain);
+        match entry.strip_prefix('~') {
+            Some(name) if name.ends_with(".*") => {
+                list.had_invalid = true;
+                list.had_wildcard_exclusion = true;
             }
-            Ok(domain) => {
-                list.include.insert(domain);
-            }
-            Err(_) => list.had_invalid = true,
+            Some(name) => match Domain::try_from(name) {
+                Ok(domain) => {
+                    list.exclude.insert(domain);
+                }
+                Err(_) => list.had_invalid = true,
+            },
+            None => match Site::parse(entry) {
+                Some(site) => {
+                    list.include.insert(site);
+                }
+                None => list.had_invalid = true,
+            },
         }
     }
     list
@@ -158,10 +249,19 @@ fn classify_page_exception(
     let sites = match (pattern, domains) {
         ("", Some(list)) => {
             let list = parse_domain_list(list, '|');
-            if list.include.is_empty() || !list.exclude.is_empty() {
+            // Wildcards are not supported here: only exact sites are kept.
+            let sites: BTreeSet<Domain> = list
+                .include
+                .into_iter()
+                .filter_map(|site| match site {
+                    Site::Exact(domain) => Some(domain),
+                    Site::Wildcard(_) => None,
+                })
+                .collect();
+            if sites.is_empty() || !list.exclude.is_empty() || list.had_wildcard_exclusion {
                 return Some(Err(SkipReason::InvalidDomain));
             }
-            list.include
+            sites
         }
         (_, Some(_)) => return Some(Err(SkipReason::DomainScoped)),
         (pattern, None) => {
@@ -225,7 +325,8 @@ pub struct GenericRules {
 pub struct CosmeticRules {
     /// Rules for every site.
     pub generic: GenericRules,
-    /// Rules and exceptions per site, keyed by domain.
+    /// Rules and exceptions per site, keyed by domain or by `name.*` (see
+    /// [`level_keys`]).
     pub sites: BTreeMap<String, SiteRules>,
     /// Sites where generic rules do not apply (`$generichide`).
     pub generic_hide: BTreeSet<String>,
@@ -293,7 +394,7 @@ struct HideRule {
 struct Collected {
     hide: Vec<HideRule>,
     /// `(sites, selector)`; empty sites: everywhere.
-    unhide: Vec<(BTreeSet<Domain>, String)>,
+    unhide: Vec<(BTreeSet<Site>, String)>,
     generic_hide: BTreeSet<Domain>,
     elem_hide: BTreeSet<Domain>,
 }
@@ -339,7 +440,10 @@ fn parse_line(line: &str, collected: &mut Collected, report: &mut CosmeticSource
         return;
     }
     let sites = parse_domain_list(domains, ',');
-    if sites.had_invalid && sites.include.is_empty() && !domains.trim().is_empty() {
+    // A dropped wildcard exclusion would hide where the rule says not to.
+    if sites.had_wildcard_exclusion
+        || (sites.had_invalid && sites.include.is_empty() && !domains.trim().is_empty())
+    {
         report.skipped.record(SkipReason::InvalidDomain);
         return;
     }
@@ -355,6 +459,7 @@ fn parse_line(line: &str, collected: &mut Collected, report: &mut CosmeticSource
                             include: sites.include.clone(),
                             exclude: sites.exclude.clone(),
                             had_invalid: false,
+                            had_wildcard_exclusion: false,
                         },
                         selector,
                     });
@@ -407,12 +512,12 @@ fn merge(collected: Collected) -> CosmeticRules {
     };
 
     let mut generic: BTreeMap<String, SelectorKey> = BTreeMap::new();
-    let mut sites: BTreeMap<Domain, SiteRules> = BTreeMap::new();
+    let mut sites: BTreeMap<String, SiteRules> = BTreeMap::new();
     for rule in &hide {
         let css = &rule.selector.css;
         for site in &rule.sites.include {
             sites
-                .entry(site.clone())
+                .entry(site.key().to_owned())
                 .or_default()
                 .hide
                 .insert(css.clone());
@@ -420,9 +525,9 @@ fn merge(collected: Collected) -> CosmeticRules {
         let is_generic = rule.sites.include.is_empty();
         for site in &rule.sites.exclude {
             // A site rule's exclusion only matters inside one of its sites.
-            let relevant = is_generic || rule.sites.include.iter().any(|i| site.is_within(i));
+            let relevant = is_generic || rule.sites.include.iter().any(|i| i.covers(site));
             if relevant && !hidden_elsewhere(css, site, is_generic) {
-                let rules = sites.entry(site.clone()).or_default();
+                let rules = sites.entry(site.as_str().to_owned()).or_default();
                 let exclusions = if is_generic {
                     &mut rules.generic_exclude
                 } else {
@@ -440,10 +545,14 @@ fn merge(collected: Collected) -> CosmeticRules {
         .keys()
         .chain(sites.values().flat_map(|rules| rules.hide.iter()))
         .collect();
-    let mut exceptions: Vec<(Domain, String)> = Vec::new();
+    let mut exceptions: Vec<(String, String)> = Vec::new();
     for (site_list, css) in &collected.unhide {
         if hidden.contains(css) {
-            exceptions.extend(site_list.iter().map(|site| (site.clone(), css.clone())));
+            exceptions.extend(
+                site_list
+                    .iter()
+                    .map(|site| (site.key().to_owned(), css.clone())),
+            );
         }
     }
     for (site, css) in exceptions {
@@ -460,10 +569,7 @@ fn merge(collected: Collected) -> CosmeticRules {
             SelectorKey::None => output.generic.other.insert(css),
         };
     }
-    output.sites = sites
-        .into_iter()
-        .map(|(site, rules)| (site.as_str().to_owned(), rules))
-        .collect();
+    output.sites = sites;
     output.generic_hide = collected
         .generic_hide
         .iter()
@@ -484,8 +590,9 @@ impl CosmeticRules {
     ///
     /// 1. nothing on a `$elemhide` site (or its subdomains);
     /// 2. site rules, from the top-level parent down to `host`: at each level,
-    ///    that level's site rule exclusions are removed first, then its
-    ///    selectors added;
+    ///    the keys of [`level_keys`] from the least specific (`name.*`) to the
+    ///    level itself; for each key, its site rule exclusions are removed
+    ///    first, then its selectors added;
     /// 3. generic rules whose id or class occurs on the page, unless the site
     ///    has `$generichide` or a level has a generic exclusion for the selector;
     /// 4. exceptions (`#@#`) of any level removed last.
@@ -495,16 +602,18 @@ impl CosmeticRules {
         ids: impl IntoIterator<Item = &'p str>,
         classes: impl IntoIterator<Item = &'p str>,
     ) -> BTreeSet<&str> {
-        let mut levels: Vec<&str> = host.ancestors().collect();
+        let mut levels: Vec<&str> = levels(host).collect();
         levels.reverse();
-        levels.push(host.as_str());
         if levels.iter().any(|level| self.elem_hide.contains(*level)) {
             return BTreeSet::new();
         }
         let mut hidden: BTreeSet<&str> = BTreeSet::new();
         let mut excluded: BTreeSet<&str> = BTreeSet::new();
         let mut allowed: BTreeSet<&str> = BTreeSet::new();
-        for rules in levels.iter().filter_map(|level| self.sites.get(*level)) {
+        let keys = levels
+            .iter()
+            .flat_map(|level| level_keys(level).into_iter().rev());
+        for rules in keys.filter_map(|key| self.sites.get(&key)) {
             for css in &rules.exclude {
                 hidden.remove(css.as_str());
             }
@@ -749,6 +858,52 @@ mod tests {
     }
 
     #[test]
+    fn wildcard_sites() {
+        let rules = compile("shop.*,a.test##.x\nread.Shop.*##.y\nshop.*#@#.z\n##.z\n").rules;
+        assert!(rules.sites["shop.*"].hide.contains(".x"));
+        assert!(rules.sites["a.test"].hide.contains(".x"));
+        assert!(rules.sites["read.shop.*"].hide.contains(".y"));
+        assert!(rules.sites["shop.*"].allow.contains(".z"));
+        let hidden = |host: &str| -> Vec<String> {
+            let domain: Domain = host.parse().unwrap();
+            rules
+                .hidden_on(&domain, [], ["z"])
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(hidden("shop.de"), [".x"]);
+        assert_eq!(hidden("www.shop.co.uk"), [".x"]);
+        assert_eq!(hidden("read.shop.com.au"), [".x", ".y"]);
+        assert_eq!(
+            hidden("shop.example.uk"),
+            [".z"],
+            "example is not a known second level"
+        );
+        assert_eq!(hidden("myshop.de"), [".z"]);
+    }
+
+    #[test]
+    fn wildcard_sites_and_exclusions() {
+        let rules = compile("shop.*,~shop.de,~m.shop.fr##.x\nshop.fr##.y\n").rules;
+        assert!(rules.sites["shop.de"].exclude.contains(".x"));
+        assert!(rules.sites["m.shop.fr"].exclude.contains(".x"));
+        assert!(
+            !rules.sites.contains_key("other.de"),
+            "exclusion outside the included sites"
+        );
+        let hidden = |host: &str| {
+            let domain: Domain = host.parse().unwrap();
+            rules.hidden_on(&domain, [], []).len()
+        };
+        assert_eq!(hidden("shop.de"), 0);
+        assert_eq!(hidden("www.shop.de"), 0);
+        assert_eq!(hidden("shop.fr"), 2);
+        assert_eq!(hidden("m.shop.fr"), 1, ".y is not excluded");
+        assert_eq!(hidden("shop.co.uk"), 1);
+    }
+
+    #[test]
     fn document_exceptions_turn_off_element_hiding() {
         let compiled = compile(
             "@@||a.test^$document\n@@||b.test^$doc,generichide\n@@||c.test^$document,subdocument\n",
@@ -763,6 +918,15 @@ mod tests {
                 .skipped
                 .get(SkipReason::UnsupportedOption),
             1
+        );
+        assert_eq!(
+            skipped("@@$elemhide,domain=shop.*", SkipReason::InvalidDomain),
+            1,
+            "no wildcards in page exceptions"
+        );
+        assert_eq!(
+            compile("@@$elemhide,domain=shop.*|a.test").rules.elem_hide,
+            BTreeSet::from(["a.test".to_owned()])
         );
     }
 
@@ -798,7 +962,12 @@ mod tests {
             skipped("a.test##div::after", SkipReason::InvalidSelector),
             1
         );
-        assert_eq!(skipped("example.*##.ad", SkipReason::InvalidDomain), 1);
+        assert_eq!(
+            skipped("a.test,~example.*##.ad", SkipReason::InvalidDomain),
+            1
+        );
+        assert_eq!(skipped("~example.*##.ad", SkipReason::InvalidDomain), 1);
+        assert_eq!(skipped("*.*##.ad", SkipReason::InvalidDomain), 1);
         assert_eq!(skipped("/re/##.ad", SkipReason::InvalidDomain), 1);
         assert_eq!(skipped("a.test##", SkipReason::Malformed), 1);
     }
