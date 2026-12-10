@@ -56,6 +56,7 @@ describe('release-notes', () => {
     assert.ok(info.notes.includes('(see [Install](https://example.test#install))'));
     assert.ok(info.notes.includes('--name quietpage-0.2.0`'));
     assert.ok(info.notes.includes('`quietpage-0.2.0-firefox.zip`'));
+    assert.match(info.notes, /not signed by Mozilla, so it installs only in Firefox Developer Edition or Nightly with signature checking turned off .*, or as a temporary add-on/);
     assert.ok(info.notes.includes('`--target firefox --name quietpage-0.2.0-firefox`'));
   });
 });

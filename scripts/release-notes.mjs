@@ -46,7 +46,7 @@ export function releaseInfo({ changelog, version, tag, repoUrl = DEFAULT_REPO_UR
     '### Assets',
     '',
     `- \`${name}.zip\`: the extension for Chrome; unzip it to a permanent folder and load it unpacked (see [Install](${repoUrl}#install)).`,
-    `- \`${name}-firefox.zip\`: the same extension for Firefox, unsigned (see [Firefox](${repoUrl}#firefox)).`,
+    `- \`${name}-firefox.zip\`: the same extension for Firefox. It is not signed by Mozilla, so it installs only in Firefox Developer Edition or Nightly with signature checking turned off (\`xpinstall.signatures.required\` set to \`false\`), or as a temporary add-on in any Firefox (see [Firefox](${repoUrl}#firefox)).`,
     `- \`.sha256\` files: checksums, verify with \`shasum -a 256 -c ${name}.sha256\`.`,
     `- \`.metadata.json\` files: source commit, input list hashes, per-file hashes and tool versions.`,
     '',
