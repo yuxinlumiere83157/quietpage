@@ -17,9 +17,18 @@ function setStatus(state, text) {
   status.textContent = text;
 }
 
+/** The picker needs the element hiding script's access to every site. */
+const pickerAvailable = chrome.runtime.getManifest().host_permissions?.includes('<all_urls>') ?? false;
+
 async function render(changed = false) {
   settings = await loadSettings();
   const paused = settings.pausedOrigins.includes(origin);
+  const tools = document.querySelector('#tools');
+  tools.hidden = !pickerAvailable;
+  document.querySelector('#pick-element').disabled = paused;
+  const note = document.querySelector('#tools-note');
+  note.hidden = !paused;
+  note.textContent = paused ? t('pickPaused') : '';
   setStatus(changed ? 'changed' : paused ? 'paused' : 'active',
     t(paused ? 'statusPaused' : 'statusActive') + (changed ? ' ' + t('statusReload') : ''));
   button.dataset.action = paused ? 'resume' : 'pause';
@@ -135,6 +144,20 @@ document.querySelector('#copy').addEventListener('click', async () => {
   }
 });
 document.querySelector('#options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+/** Starts the element picker (picker.js) in the page's top frame, then closes the popup. */
+async function startPicker(mode) {
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    await chrome.scripting.executeScript({ target, files: ['picker.js'] });
+    await chrome.scripting.executeScript({ target, func: start => globalThis.quietpagePicker.start(start), args: [mode] });
+    window.close();
+  } catch (error) {
+    setStatus('error', t('pickFailed', error.message));
+  }
+}
+document.querySelector('#remove-element').addEventListener('click', () => startPicker('remove'));
+document.querySelector('#pick-element').addEventListener('click', () => startPicker('pick'));
 
 try {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

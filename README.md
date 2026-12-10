@@ -4,7 +4,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.3.1).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.4.0).
 
 The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
 
@@ -29,7 +29,13 @@ The block rules and element hiding rules are compiled at build time by a Rust to
   | EasyList China | 799 | 6,356 | 2,205 |
 
   Extended rules that a stylesheet cannot express (`#?#`, `:has-text()`, `:-abp-contains()` and similar) and scriptlets (`#$#`, `+js()`) are not supported; the build report counts them.
-- **Custom rules.** Adblock Plus network rules entered in the settings page: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions. Unsupported lines are listed with their line number and the reason. Exceptions take precedence over all list rules.
+- **Custom rules.** Adblock Plus rules entered in the settings page:
+  - network rules: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions, which take precedence over all list rules;
+  - element hiding rules: `example.com##.banner` for a site and its subdomains, `##.banner` for every site, with several sites separated by commas, `~site` exclusions and wildcard sites (`example.*`). Selectors are checked by the same rules as the list compiler. Custom element hiding rules apply whichever lists are switched on, and not on paused sites.
+
+  Unsupported lines are listed with their line number and the reason. The settings page also lists the element hiding rules on their own, each with a button that deletes it.
+- **Element picker.** From the toolbar popup, pick an element on the current page to hide it on that site from then on. The picker proposes a selector from the element's id, classes or a stable attribute, leaving out names that look generated (hashes, long numbers) and state classes; it can widen the selection to the parent element and narrow it again, shows how many elements the selector matches on the page and previews the result. The selector can also be edited. Saving adds `site##selector` to the custom rules (the page's host name without a leading `www.`), and the rule applies at once. Press Esc to leave without saving.
+- **Temporary removal.** Also from the popup: click elements to remove them from the current page view; they come back when the page is reloaded.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
 - **Import and export.** List switches, custom rules and paused sites can be exported to a JSON file and imported again.
@@ -45,9 +51,9 @@ Site rules require two independent signals before hiding anything, so ordinary e
 | Permission | Used for |
 |---|---|
 | `declarativeNetRequest` | Blocking requests with the compiled rulesets, custom rules and pause rules. Chrome applies these rules itself; the extension does not see the requests. |
-| `storage` | Keeping the settings (list switches, custom rules, paused sites) in the browser's local extension storage. |
+| `storage` | Keeping the settings (list switches, custom rules including element hiding rules, paused sites) in the browser's local extension storage. |
 | `activeTab` | Reading the current tab's address and matched rules when the toolbar popup is opened. |
-| `scripting` | Registering the content scripts for element hiding and the three site rules, and inserting the element hiding styles. |
+| `scripting` | Registering the content scripts for element hiding and the three site rules, inserting the element hiding styles, and starting the element picker in the current page when you choose it in the popup. |
 | Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. |
 
 Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above.
@@ -85,6 +91,7 @@ pnpm run smoke:pause   # per-site pause, port isolation, restart and resume
 pnpm run smoke:settings  # settings page and popup: lists, custom rules, paused sites, import, matched rules
 pnpm run smoke:upgrade   # in-place upgrade from v0.1.0 keeps paused sites and list switches
 pnpm run smoke:cosmetic  # element hiding: site and generic rules, exceptions, pause, list switches
+pnpm run smoke:picker    # temporary removal, element picker, saved and typed element hiding rules
 ```
 
 CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.
@@ -102,7 +109,8 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 - Coverage is limited to the block lists, custom network rules and the three sites above. There is no handling of video ads.
 - Element hiding uses plain CSS selectors only. Extended and scriptlet rules are skipped, as are selectors with pseudo-elements such as `::before`. A wildcard site such as `example.*` matches `example` followed by one label, or by two labels when the first is a common second level such as `co` or `com` (`example.co.uk`, `example.com.au`); this is an approximation of the Public Suffix List. Element hiding does not reach frames without their own URL (`about:blank`, `srcdoc`) or elements inside shadow roots.
 - Element hiding styles are inserted after a short round trip to the background worker, so an ad element can be visible for a moment while the page loads. Styles already inserted stay until the page is reloaded, also after pausing the site or switching a list off.
-- Custom rules support the network rule subset described above; element hiding, regular expressions, `domain=` and other options are reported as unsupported.
+- Custom rules support the network rule subset and the element hiding rules described above. Regular expressions, `domain=` and other options, element hiding exceptions (`#@#`), extended selectors and scriptlets are reported as unsupported. A custom element hiding line with one unsupported selector in a list is rejected as a whole, while the list compiler keeps the valid selectors of such a line.
+- The element picker and temporary removal work on the top-level page only: elements inside frames, and inside shadow roots, cannot be picked or removed. A proposed selector depends on the page's current markup and may need to be widened or edited for elements whose classes change between page loads. A rule deleted in the settings page stays applied in open pages until they are reloaded.
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.
 - The popup shows matched rules only when it is opened from the toolbar button, which grants it access to the current tab.
 - EasyList path rules do not match URLs with an explicit non-default port, as in DNR and ABP generally.

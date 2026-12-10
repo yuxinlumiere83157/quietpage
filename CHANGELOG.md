@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- Custom element hiding rules in the settings page: `site##selector` and `##selector`, with several sites, `~site` exclusions and wildcard sites (`example.*`). Selectors are validated in the extension by the same rules as the compiler; a differential test compares both on the selectors of the pinned lists and on generated variations. Unsupported lines (`#@#`, extended selectors, scriptlets, HTML filters, style rules, invalid selectors or sites) are reported per line. Custom element hiding rules apply whichever lists are on and not on paused sites, and the settings page lists them with a delete button each.
+- Element picker, started from the popup: hover highlights, a click selects, and a proposed selector built from stable ids, classes or attributes (generated-looking names and state classes are left out) can be widened to the parent, narrowed back, edited, counted and previewed before it is saved as `site##selector`, which applies at once. The picker's interface is in a shadow root and does not take the page's styles; Esc leaves it.
+- Temporary removal, started from the popup: clicked elements are removed from the current page view until it is reloaded.
+- `pnpm run smoke:picker`, a browser test of temporary removal, the picker and custom element hiding rules on an offline fixture page.
+
+### Changed
+
+- The background modules' size budget is 64 KiB (from 32 KiB), for the selector validation module.
+
 ## [0.3.1] - 2026-12-10
 
 ### Added
@@ -86,7 +99,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.0...v0.2.1

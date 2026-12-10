@@ -436,9 +436,11 @@ export function bundleLists(listsTemplate, lists) {
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
-const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
+const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
 /** Element hiding content script, added when a list has element hiding rules. */
 const COSMETIC_CONTENT_SCRIPT = 'cosmetic-content.js';
+/** Element picker, injected from the popup; added with the element hiding script and the popup. */
+const PICKER_SCRIPT = 'picker.js';
 const COSMETIC_DIR = 'cosmetic';
 const UI_FILES = ['popup.html', 'popup.js', 'options.html', 'options.js'];
 
@@ -726,6 +728,7 @@ async function main() {
       'pause-sync.js': bundlePauseSync(pauseSyncTemplate, dynamicSites),
       'settings.js': await read('runtime/settings.js'),
       'custom-rules.js': await read('runtime/custom-rules.js'),
+      'selector.js': await read('runtime/selector.js'),
       'lists.js': bundleLists(listsTemplate, lists),
       'cosmetic.js': await read('runtime/cosmetic.js'),
     };
@@ -756,6 +759,7 @@ async function main() {
     for (const name of UI_FILES) {
       assets.set(name, await readSourceText(resolve(root, name.split('.')[0], name)));
     }
+    if (hasCosmetic) assets.set(PICKER_SCRIPT, await readSourceText(resolve(root, 'runtime', PICKER_SCRIPT)));
     for (const locale of (await readdir(resolve(root, 'locales'))).sort()) {
       const messages = JSON.parse(await readFile(resolve(root, 'locales', locale, 'messages.json'), 'utf8'));
       assets.set(`_locales/${locale}/messages.json`, JSON.stringify(messages, null, 2) + '\n');

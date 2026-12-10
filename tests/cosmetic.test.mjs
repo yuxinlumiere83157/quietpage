@@ -3,16 +3,21 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+  appendRule,
+  customSelectors,
   forgetSettings,
   genericSelectors,
   handleCosmeticMessage,
+  handlePickerSave,
   hidingCss,
+  pickerSite,
   hostLevels,
   levelKeys,
   siteContext,
   WILDCARD_SUFFIX_LABELS,
 } from '../runtime/cosmetic.js';
 import { SETTINGS_KEY } from '../runtime/settings.js';
+import { compileCustomRules } from '../runtime/custom-rules.js';
 
 /** Compiler output for one list, in the format of dist/cosmetic/<ruleset>.json. */
 const DATA = {
@@ -164,4 +169,109 @@ test('non-http frames and messages without a tab are ignored', async () => {
     assert.deepEqual(await handleCosmeticMessage({ type: 'cosmetic', first: true }, from, api, lists()), { active: false });
   }
   assert.equal(inserted.length, 0);
+});
+
+test('custom hiding rules: sites, subdomains, wildcards and exclusions', () => {
+  const { hiding } = compileCustomRules([
+    '##.everywhere',
+    'news.test##.news',
+    '~m.news.test##.not-mobile',
+    'store.*,~store.de##.store',
+    'news.test,~m.news.test##.desktop',
+    'x.m.news.test##.desktop',
+  ].join('\n'));
+  const on = host => customSelectors(hiding, host).sort();
+  assert.deepEqual(on('other.test'), ['.everywhere', '.not-mobile']);
+  assert.deepEqual(on('www.news.test'), ['.desktop', '.everywhere', '.news', '.not-mobile']);
+  assert.deepEqual(on('a.m.news.test'), ['.everywhere', '.news']);
+  assert.deepEqual(on('x.m.news.test'), ['.desktop', '.everywhere', '.news'], 'a more specific site wins over an exclusion');
+  assert.deepEqual(on('store.co.uk'), ['.everywhere', '.not-mobile', '.store']);
+  assert.deepEqual(on('m.store.de'), ['.everywhere', '.not-mobile']);
+});
+
+test('custom hiding rules apply with the lists off, and not on paused sites', async () => {
+  const customRules = 'news.test##.mine\n||ads.test^';
+  forgetSettings();
+  let { api, inserted } = fakeApi({ settings: settingsWith({ lists: { easylist: false }, customRules }) });
+  assert.deepEqual(await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] },
+    sender('https://www.news.test/'), api, lists()), { active: false });
+  assert.equal(inserted.at(-1).css, '.mine{display:none!important}');
+  assert.equal(inserted.length, 1);
+  await handleCosmeticMessage({ type: 'cosmetic', first: false, ids: [], classes: ['promo'] },
+    sender('https://www.news.test/'), api, lists());
+  assert.equal(inserted.length, 1, 'only with the first message');
+
+  forgetSettings();
+  ({ api, inserted } = fakeApi({ settings: settingsWith({ customRules }) }));
+  await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] }, sender('https://www.news.test/'), api, lists());
+  assert.equal(inserted.at(-1).css, ['.mine', '.news-ad', '[data-ad]'].map(css => css + '{display:none!important}').join('\n'),
+    'together with the list rules');
+
+  forgetSettings();
+  ({ api, inserted } = fakeApi({ settings: settingsWith({ customRules, pausedOrigins: ['https://www.news.test'] }) }));
+  assert.deepEqual(await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] },
+    sender('https://www.news.test/'), api, lists()), { active: false });
+  assert.equal(inserted.length, 0);
+});
+
+test('picked rules are saved for the page\'s site', () => {
+  assert.equal(pickerSite('https://www.news.test/a'), 'news.test');
+  assert.equal(pickerSite('http://m.news.test:8080/'), 'm.news.test');
+  assert.equal(pickerSite('https://www.test/'), 'www.test');
+  assert.equal(appendRule('', 'a.test##.x'), 'a.test##.x\n');
+  assert.equal(appendRule('||ads.test^', 'a.test##.x'), '||ads.test^\na.test##.x\n');
+  assert.equal(appendRule('a.test##.x\n', 'a.test##.x'), 'a.test##.x\n');
+});
+
+/** Chrome APIs used by updateSettings and the picker, in memory. */
+function pickerApi(settings) {
+  const state = { storage: { [SETTINGS_KEY]: structuredClone(settings) }, dynamicRules: [], inserted: [] };
+  return {
+    state,
+    i18n: { getMessage: (key, [detail]) => `${key}: ${detail}` },
+    storage: {
+      local: {
+        get: async key => (key in state.storage ? { [key]: structuredClone(state.storage[key]) } : {}),
+        set: async items => Object.assign(state.storage, structuredClone(items)),
+      },
+    },
+    declarativeNetRequest: {
+      getEnabledRulesets: async () => ['easylist'],
+      updateEnabledRulesets: async () => {},
+      getDynamicRules: async () => structuredClone(state.dynamicRules),
+      updateDynamicRules: async ({ addRules }) => { state.dynamicRules = structuredClone(addRules); },
+    },
+    scripting: {
+      insertCSS: async details => { state.inserted.push(details); },
+      getRegisteredContentScripts: async () => [],
+      registerContentScripts: async () => {},
+      updateContentScripts: async () => {},
+      unregisterContentScripts: async () => {},
+    },
+  };
+}
+
+test('the picker saves a validated rule and applies it at once', async () => {
+  const listsForTest = [{ ruleset: 'easylist', defaultEnabled: true }];
+  const api = pickerApi(settingsWith({ customRules: '||ads.test^' }));
+  const top = sender('https://www.news.test/page');
+  assert.deepEqual(await handlePickerSave({ type: 'picker-save', selector: ' div.promo > a ' }, top, api, listsForTest),
+    { ok: true, rule: 'news.test##div.promo > a' });
+  assert.equal(api.state.storage[SETTINGS_KEY].customRules, '||ads.test^\nnews.test##div.promo > a\n');
+  assert.equal(api.state.dynamicRules.length, 1, 'the network rule is kept');
+  assert.deepEqual(api.state.inserted, [{ target: { tabId: 7, documentIds: ['doc-1'] }, css: 'div.promo > a{display:none!important}', origin: 'USER' }]);
+
+  await handlePickerSave({ type: 'picker-save', selector: 'div.promo > a' }, top, api, listsForTest);
+  assert.equal(api.state.storage[SETTINGS_KEY].customRules, '||ads.test^\nnews.test##div.promo > a\n', 'saved once');
+
+  const rejected = await handlePickerSave({ type: 'picker-save', selector: 'div::before' }, top, api, listsForTest);
+  assert.deepEqual(rejected, { ok: false, error: 'ruleError_invalidSelector: div::before' });
+  const frame = await handlePickerSave({ type: 'picker-save', selector: '.x' }, sender('https://www.news.test/', { frameId: 2 }), api, listsForTest);
+  assert.equal(frame.ok, false, 'only from the top frame');
+  assert.equal(api.state.inserted.length, 2);
+
+  const paused = pickerApi(settingsWith({ pausedOrigins: ['https://www.news.test'] }));
+  assert.equal((await handlePickerSave({ type: 'picker-save', selector: '.x' }, top, paused, listsForTest)).ok, true);
+  assert.equal(paused.state.storage[SETTINGS_KEY].customRules, 'news.test##.x\n');
+  assert.equal(paused.state.inserted.length, 0, 'saved, not applied, on a paused site');
 });

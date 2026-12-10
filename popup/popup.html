@@ -10,12 +10,17 @@ p { margin: 8px 0 }
 ul { margin: 0; padding-left: 18px; max-height: 160px; overflow-y: auto; font-size: 12px }
 li { overflow-wrap: anywhere }
 button { font: inherit; padding: 5px 11px; cursor: pointer }
-footer { display: flex; gap: 8px; margin-top: 14px }
+footer, .row { display: flex; gap: 8px; margin-top: 14px }
+.row { flex-wrap: wrap; margin-top: 0 }
+#tools-note { font-size: 12px; opacity: .8 }
 </style></head><body>
 <h1>Quietpage</h1>
 <strong id="origin"></strong>
 <p id="status" role="status" data-state="loading" data-i18n="statusLoading"></p>
 <button hidden id="toggle" type="button"></button>
+<section hidden id="tools"><h2 data-i18n="toolsHeading"></h2>
+<div class="row"><button id="remove-element" type="button" data-i18n="removeElement"></button><button id="pick-element" type="button" data-i18n="pickElement"></button></div>
+<p hidden id="tools-note"></p></section>
 <section hidden id="activity">
 <p id="count"></p>
 <h2 data-i18n="matchedRulesHeading"></h2>

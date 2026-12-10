@@ -4,7 +4,7 @@
 // - which list rulesets are enabled (declarativeNetRequest.updateEnabledRulesets);
 // - all dynamic rules: one allowAllRequests rule per paused origin, then the custom rules;
 // - the content script registrations (pause-sync.js): site scripts, and the element hiding
-//   script while a list with element hiding rules is on.
+//   script while a list with element hiding rules is on or there are custom hiding rules.
 // Chrome resets enabled rulesets to the manifest defaults when the extension is updated,
 // so the background worker applies the settings again after every install and update.
 import { LISTS } from './lists.js';
@@ -162,7 +162,10 @@ export async function applySettings(settings, api = chrome) {
   }
 
   if (api.scripting) {
-    const cosmetic = LISTS.some(list => list.cosmetic && settings.lists[list.ruleset]);
+    // Builds without element hiding data have no element hiding script.
+    const cosmetic = LISTS.some(list => list.cosmetic) &&
+      (LISTS.some(list => list.cosmetic && settings.lists[list.ruleset]) ||
+        compileCustomRules(settings.customRules).hiding.length > 0);
     await syncSiteScripts(undefined, api, { cosmetic });
   }
 }

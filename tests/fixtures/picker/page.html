@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Element picker fixture</title>
+<style nonce="fixture">
+/* Page styles that would hide or restyle the picker if it were not isolated. */
+quietpage-picker { display: none !important }
+button, input, p { font-size: 40px !important; color: transparent !important }
+body { margin: 0; font: 16px/1.4 sans-serif }
+.card { margin: 8px; padding: 12px; border: 1px solid #ccc }
+</style></head><body>
+<h1>Element picker fixture</h1>
+<div id="temporary" data-name="temporary">Removed for this page view only</div>
+<div class="feed">
+  <div class="card css-1x2y3z" data-name="regular"><span>Regular post</span></div>
+  <div class="card sponsored-card css-9a8b7c" data-name="sponsored-1"><span class="label">Sponsored</span><p>First ad</p></div>
+  <div class="card sponsored-card css-4d5e6f" data-name="sponsored-2"><span class="label">Sponsored</span><p>Second ad</p></div>
+</div>
+<script>
+window.clicks = 0;
+// Records whether the Content-Security-Policy blocks a <style> element without the nonce.
+window.inlineStylesBlocked = (() => {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = '#temporary { outline: 3px solid red }';
+  const blocked = getComputedStyle(document.querySelector('#temporary')).outlineStyle === 'none';
+  style.remove();
+  return blocked;
+})();
+document.addEventListener('click', () => { window.clicks++; });
+window.states = () => Object.fromEntries([...document.querySelectorAll('[data-name]')]
+  .map(element => [element.dataset.name, getComputedStyle(element).display === 'none' ? 'hidden' : 'visible']));
+</script>
+</body></html>

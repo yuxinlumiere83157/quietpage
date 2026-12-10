@@ -133,6 +133,119 @@
     "message": "设置",
     "description": "Popup button"
   },
+  "toolsHeading": {
+    "message": "页面元素",
+    "description": "Popup heading"
+  },
+  "removeElement": {
+    "message": "临时移除元素",
+    "description": "Popup button: remove elements from the page until it is reloaded"
+  },
+  "pickElement": {
+    "message": "在此网站隐藏元素",
+    "description": "Popup button: start the element picker"
+  },
+  "pickPaused": {
+    "message": "本网站已暂停拦截，拾取的规则在这里不会生效。",
+    "description": "Popup note"
+  },
+  "pickFailed": {
+    "message": "无法在此页面启动。$ERROR$",
+    "description": "Popup status",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerTitle": {
+    "message": "Quietpage 元素拾取器",
+    "description": "Picker panel label"
+  },
+  "pickerSelector": {
+    "message": "选择器",
+    "description": "Picker input label"
+  },
+  "pickerRemoveIntro": {
+    "message": "点击元素即可从当前页面移除，刷新页面后恢复。按 Esc 结束。",
+    "description": "Picker text"
+  },
+  "pickerRemoved": {
+    "message": "已移除 $COUNT$ 个。",
+    "description": "Picker text",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerPickIntro": {
+    "message": "点击要隐藏的元素。按 Esc 结束。",
+    "description": "Picker text"
+  },
+  "pickerChosenIntro": {
+    "message": "按需调整选择器，然后保存为本网站的规则。",
+    "description": "Picker text"
+  },
+  "pickerWider": {
+    "message": "扩大（父元素）",
+    "description": "Picker button"
+  },
+  "pickerNarrower": {
+    "message": "缩小（子元素）",
+    "description": "Picker button"
+  },
+  "pickerPreview": {
+    "message": "预览",
+    "description": "Picker button"
+  },
+  "pickerSave": {
+    "message": "保存规则",
+    "description": "Picker button"
+  },
+  "pickerAgain": {
+    "message": "重新选择",
+    "description": "Picker button"
+  },
+  "pickerCancel": {
+    "message": "取消",
+    "description": "Picker button"
+  },
+  "pickerDone": {
+    "message": "完成",
+    "description": "Picker button"
+  },
+  "pickerInvalid": {
+    "message": "选择器无效。",
+    "description": "Picker status"
+  },
+  "pickerMatches": {
+    "message": "在本页匹配 $COUNT$ 个元素。",
+    "description": "Picker status",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerSaved": {
+    "message": "已保存：$RULE$",
+    "description": "Picker status",
+    "placeholders": {
+      "rule": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerSaveFailed": {
+    "message": "未保存：$ERROR$",
+    "description": "Picker status",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsTitle": {
     "message": "Quietpage 设置",
     "description": "Options page title"
@@ -168,7 +281,7 @@
     "description": "Options section heading"
   },
   "customHelp": {
-    "message": "每行一条 Adblock Plus 网络规则：||example.com^ 或 ||example.com/path，可加 $$third-party 和资源类型（如 $$script,image）。在前面加 @@ 表示例外。以 ! 开头的行是注释。不支持元素隐藏、正则表达式和 domain=。",
+    "message": "每行一条规则。网络规则：||example.com^ 或 ||example.com/path，可加 $$third-party 和资源类型（如 $$script,image）；在前面加 @@ 表示例外。元素隐藏规则：example.com##.banner 在 example.com 及其子域名上隐藏匹配的元素，##.banner 在所有网站上隐藏；多个网站用逗号分隔，用 ~ 排除网站，example.* 表示任意后缀。用元素拾取器保存的规则也会加到这里。以 ! 开头的行是注释。不支持正则表达式、domain=、#@# 例外和扩展选择器。",
     "description": "Options help"
   },
   "saveRules": {
@@ -203,9 +316,43 @@
       }
     }
   },
-  "ruleError_cosmetic": {
-    "message": "不支持元素隐藏规则",
+  "ruleError_unhide": {
+    "message": "不支持元素隐藏例外（#@#）",
     "description": "Custom rule error"
+  },
+  "ruleError_procedural": {
+    "message": "不支持扩展选择器",
+    "description": "Custom rule error"
+  },
+  "ruleError_scriptlet": {
+    "message": "不支持脚本注入规则",
+    "description": "Custom rule error"
+  },
+  "ruleError_htmlFilter": {
+    "message": "不支持 HTML 过滤规则",
+    "description": "Custom rule error"
+  },
+  "ruleError_styleRule": {
+    "message": "只支持隐藏，不支持修改样式",
+    "description": "Custom rule error"
+  },
+  "ruleError_invalidSelector": {
+    "message": "不支持的 CSS 选择器：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_invalidDomain": {
+    "message": "网站无效：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
   },
   "ruleError_regex": {
     "message": "不支持正则表达式",
@@ -281,6 +428,26 @@
       }
     }
   },
+  "hidingHeading": {
+    "message": "元素隐藏规则",
+    "description": "Options heading"
+  },
+  "hidingHelp": {
+    "message": "无论列表开关如何，这些规则都会生效；暂停的网站不应用。用元素拾取器保存的规则也在其中。",
+    "description": "Options help"
+  },
+  "hidingNone": {
+    "message": "没有元素隐藏规则。",
+    "description": "Options text"
+  },
+  "removeRule": {
+    "message": "删除",
+    "description": "Options button"
+  },
+  "rulesChangedElsewhere": {
+    "message": "自定义规则已在其他地方更改（例如元素拾取器）。保存输入框会用其中的文本替换它们。",
+    "description": "Options status"
+  },
   "pausedHeading": {
     "message": "已暂停的站点",
     "description": "Options section heading"
@@ -302,7 +469,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "文件包含列表开关、自定义规则和已暂停的站点。导入会全部替换。",
+    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）和已暂停的站点。导入会全部替换。",
     "description": "Options help"
   },
   "exportSettings": {

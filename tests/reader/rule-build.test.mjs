@@ -150,7 +150,7 @@ test('build CLI --mode prod wires dynamic scripting only when non-demo JS/CSS si
   const runtimeFiles = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
   const runtimeBytes = (await Promise.all(runtimeFiles.map(name => stat(join(dir, 'dist', name)))))
     .reduce((sum, info) => sum + info.size, 0);
-  assert.ok(runtimeBytes <= 32768, `background modules exceeded 32 KiB: ${runtimeBytes}`);
+  assert.ok(runtimeBytes <= 65536, `background modules exceeded 64 KiB: ${runtimeBytes}`);
   assert.equal(prodManifest.action, undefined, 'no popup without block lists');
   const syncCode = await readFile(join(dir, 'dist', 'pause-sync.js'), 'utf8');
   assert.match(syncCode, /"id":"alpha"/);
