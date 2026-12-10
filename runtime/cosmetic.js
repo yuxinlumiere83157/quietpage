@@ -8,10 +8,12 @@
 // is injected when the tab's site is paused. The data is the compiler output (dist/cosmetic/<ruleset>.json); see
 // CosmeticRules::hidden_on in crates/domain-compiler/src/cosmetic.rs for the same lookup.
 import { LISTS } from './lists.js';
-import { SETTINGS_KEY, defaultSettings, normalizeSettings, toOrigin } from './settings.js';
+import { SETTINGS_KEY, defaultSettings, normalizeSettings, toOrigin, updateSettings } from './settings.js';
 import { compileCustomRules } from './custom-rules.js';
 
 export const MESSAGE_TYPE = 'cosmetic';
+/** Message of the element picker (picker.js): save `selector` as a rule for the page's site. */
+export const PICKER_SAVE_TYPE = 'picker-save';
 const HIDE_DECLARATION = '{display:none!important}';
 
 /** Own property of a parsed JSON object, never one inherited from Object.prototype. */
@@ -192,3 +194,38 @@ export async function handleCosmeticMessage(message, sender, api = chrome, lists
   return { active };
 }
 
+/** The site a picked rule is saved for: the page's host name without a leading `www.`. */
+export function pickerSite(url) {
+  return new URL(url).hostname.replace(/^www\.(?=.+\..)/, '');
+}
+
+/** Appends a line to the custom rules text unless it is already there. */
+export function appendRule(text, rule) {
+  const lines = text.split(/\r?\n/);
+  if (lines.some(line => line.trim() === rule)) return text;
+  return text === '' || text.endsWith('\n') ? text + rule + '\n' : text + '\n' + rule + '\n';
+}
+
+/**
+ * Saves the selector the element picker sends from a top-level page as `site##selector` in
+ * the custom rules and applies it to the page at once (unless the site is paused). Resolves
+ * to `{ ok: true, rule }` or `{ ok: false, error }` with a reason for the user.
+ */
+export async function handlePickerSave(message, sender, api = chrome, lists = LISTS) {
+  const reason = (code, detail = '') => ({ ok: false, error: api.i18n?.getMessage('ruleError_' + code, [detail]) || code });
+  const origin = toOrigin(sender.url ?? '');
+  if (sender.tab?.id === undefined || sender.frameId !== 0 || !origin) return reason('malformed');
+  const rule = `${pickerSite(sender.url)}##${String(message.selector ?? '').trim()}`;
+  const { hiding, errors } = compileCustomRules(rule);
+  if (errors.length || hiding.length !== 1) return reason(errors[0]?.code ?? 'malformed', errors[0]?.detail);
+  const settings = await updateSettings(draft => { draft.customRules = appendRule(draft.customRules, rule); }, api, lists);
+  forgetSettings();
+  if (!settings.pausedOrigins.includes(origin)) {
+    try {
+      await api.scripting.insertCSS({ target: frameTarget(sender), css: hidingCss(hiding[0].selectors), origin: 'USER' });
+    } catch {
+      // The page went away; the rule applies from its next load.
+    }
+  }
+  return { ok: true, rule };
+}

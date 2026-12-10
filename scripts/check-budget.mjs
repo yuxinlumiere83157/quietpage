@@ -28,6 +28,8 @@ const SITE_ASSET_MAX_BYTES = 16384;
 const COSMETIC_SCRIPT_MAX_BYTES = 8192;
 const COSMETIC_DATA_MAX_BYTES = 3 * 1024 * 1024;
 const COSMETIC_SCRIPT = 'cosmetic-content.js';
+const PICKER_SCRIPT = 'picker.js';
+const PICKER_SCRIPT_MAX_BYTES = 24576;
 const COSMETIC_DATA_RE = /^cosmetic\/([a-z][a-z0-9_]*)\.json$/;
 /** Modules of the background worker; the popup and the options page import them too. */
 export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
@@ -374,6 +376,14 @@ export async function checkBudget(distDir, options = {}) {
     }
     if (sizeOf(POPUP_FILES) > POPUP_MAX_BYTES) errors.push('Popup exceeds 12 KiB budget');
     if (sizeOf(OPTIONS_FILES) > OPTIONS_MAX_BYTES) errors.push('Options page exceeds 16 KiB budget');
+    if (hasCosmetic) {
+      // The element picker comes with element hiding and the popup that starts it.
+      expectedFiles.add(PICKER_SCRIPT);
+      expectedJsFiles.add(PICKER_SCRIPT);
+      const picker = fileMap.get(PICKER_SCRIPT);
+      if (!picker) errors.push(`Missing element picker script: ${PICKER_SCRIPT}`);
+      else if (picker.size > PICKER_SCRIPT_MAX_BYTES) errors.push(`${PICKER_SCRIPT} exceeds 24 KiB budget: ${picker.size} bytes`);
+    }
     if (!permissions.includes('activeTab')) errors.push('Popup requires activeTab');
     if (!hasOptions) errors.push('The popup requires manifest.options_ui');
     await checkLocales(manifest, fileMap, expectedFiles, errors);

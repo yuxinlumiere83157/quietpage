@@ -133,6 +133,119 @@
     "message": "Settings",
     "description": "Popup button"
   },
+  "toolsHeading": {
+    "message": "Page elements",
+    "description": "Popup heading"
+  },
+  "removeElement": {
+    "message": "Remove elements",
+    "description": "Popup button: remove elements from the page until it is reloaded"
+  },
+  "pickElement": {
+    "message": "Hide an element on this site",
+    "description": "Popup button: start the element picker"
+  },
+  "pickPaused": {
+    "message": "Blocking is paused on this site, so a picked rule would not apply here.",
+    "description": "Popup note"
+  },
+  "pickFailed": {
+    "message": "Could not start on this page. $ERROR$",
+    "description": "Popup status",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerTitle": {
+    "message": "Quietpage element picker",
+    "description": "Picker panel label"
+  },
+  "pickerSelector": {
+    "message": "Selector",
+    "description": "Picker input label"
+  },
+  "pickerRemoveIntro": {
+    "message": "Click an element to remove it from this page until the page is reloaded. Press Esc to stop.",
+    "description": "Picker text"
+  },
+  "pickerRemoved": {
+    "message": "Removed: $COUNT$.",
+    "description": "Picker text",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerPickIntro": {
+    "message": "Click the element to hide. Press Esc to stop.",
+    "description": "Picker text"
+  },
+  "pickerChosenIntro": {
+    "message": "Adjust the selector if needed, then save it as a rule for this site.",
+    "description": "Picker text"
+  },
+  "pickerWider": {
+    "message": "Wider (parent)",
+    "description": "Picker button"
+  },
+  "pickerNarrower": {
+    "message": "Narrower (child)",
+    "description": "Picker button"
+  },
+  "pickerPreview": {
+    "message": "Preview",
+    "description": "Picker button"
+  },
+  "pickerSave": {
+    "message": "Save rule",
+    "description": "Picker button"
+  },
+  "pickerAgain": {
+    "message": "Pick again",
+    "description": "Picker button"
+  },
+  "pickerCancel": {
+    "message": "Cancel",
+    "description": "Picker button"
+  },
+  "pickerDone": {
+    "message": "Done",
+    "description": "Picker button"
+  },
+  "pickerInvalid": {
+    "message": "Not a valid selector.",
+    "description": "Picker status"
+  },
+  "pickerMatches": {
+    "message": "Matches $COUNT$ elements on this page.",
+    "description": "Picker status",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerSaved": {
+    "message": "Saved: $RULE$",
+    "description": "Picker status",
+    "placeholders": {
+      "rule": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickerSaveFailed": {
+    "message": "Not saved: $ERROR$",
+    "description": "Picker status",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsTitle": {
     "message": "Quietpage settings",
     "description": "Options page title"
@@ -168,7 +281,7 @@
     "description": "Options section heading"
   },
   "customHelp": {
-    "message": "One rule per line. Network rules: ||example.com^ or ||example.com/path, optionally with $$third-party and resource types such as $$script,image; put @@ in front to make an exception. Element hiding rules: example.com##.banner hides matching elements on example.com and its subdomains, ##.banner on every site; list several sites with commas, exclude one with ~, and use example.* for any ending. Lines starting with ! are comments. Regular expressions, domain=, #@# exceptions and extended selectors are not supported.",
+    "message": "One rule per line. Network rules: ||example.com^ or ||example.com/path, optionally with $$third-party and resource types such as $$script,image; put @@ in front to make an exception. Element hiding rules: example.com##.banner hides matching elements on example.com and its subdomains, ##.banner on every site; list several sites with commas, exclude one with ~, and use example.* for any ending. Rules saved with the element picker are added here. Lines starting with ! are comments. Regular expressions, domain=, #@# exceptions and extended selectors are not supported.",
     "description": "Options help"
   },
   "saveRules": {

@@ -654,6 +654,7 @@ describe('checkBudget', () => {
       ...runtimeFiles,
       ...uiFiles,
       'cosmetic-content.js': '// content script',
+      'picker.js': '// picker',
       'cosmetic/anti_ad.json': cosmeticData,
     };
     const sites = [{ id: 'alpha', origin: 'https://alpha.example', hasJs: false, hasCss: true, hasDnr: false }];
@@ -683,7 +684,7 @@ describe('checkBudget', () => {
     });
 
     it('rejects <all_urls> without element hiding data', async () => {
-      const { 'cosmetic-content.js': _, 'cosmetic/anti_ad.json': __, ...files } = cosmeticFiles;
+      const { 'cosmetic-content.js': _, 'cosmetic/anti_ad.json': __, 'picker.js': ___, ...files } = cosmeticFiles;
       await withTempDist({ ...files, 'manifest.json': cosmeticManifest, 'alpha.css': '.x{}' }, async (dir) => {
         const result = await checkBudget(dir, { sites });
         assert.ok(result.errors.some((e) => e.includes('Wildcard host_permissions pattern not allowed: <all_urls>')));
@@ -697,6 +698,7 @@ describe('checkBudget', () => {
         [{ 'cosmetic/anti_ad.json': { ...cosmeticData, generic: { ...cosmeticData.generic, other: ['a{}b'] } } }, 'generic.other'],
         [{ 'cosmetic/anti_ad.json': '{' }, 'Invalid element hiding JSON'],
         [{ 'cosmetic-content.js': 'x'.repeat(8193) }, '8 KiB'],
+        [{ 'picker.js': 'x'.repeat(24577) }, 'picker.js exceeds 24 KiB'],
         [{ 'cosmetic-extra.js': '// extra' }, 'Extra script/style/document file not allowed: cosmetic-extra.js'],
       ];
       for (const [change, message] of cases) {
