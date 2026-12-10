@@ -1,5 +1,5 @@
 [Adblock Plus 2.0]
-! Title: Strict blocking and tracking parameter fixture
+! Title: Strict blocking, tracking parameter and element hiding fixture
 ! Whole-site block, with an exception for one subdomain.
 ||doc-blocked.test^$document
 @@||ok.doc-blocked.test^$document
@@ -10,3 +10,6 @@
 ! Tracking parameters: one compiled, one skipped (regular expression).
 $removeparam=qp_fixture
 $removeparam=/^qp_regex/
+! Element hiding: one generic rule and one for a single site.
+##.qp-fixture-ad
+site.test##.qp-site-ad
