@@ -214,6 +214,9 @@ button.primary { color: #fff; background: #1a73e8; border-color: #1a73e8 }
     const save = button('save', 'pickerSave', { class: 'primary' });
     const again = button('again', 'pickerAgain');
     const close = button('close', mode === 'remove' ? 'pickerDone' : 'pickerCancel');
+    // The panel stays where it is, so that its buttons can be reached; this moves it to the
+    // other corner when it covers what is to be picked.
+    const move = button('move', 'pickerMove');
     panel.append(intro, input, count, buttons);
 
     function contains(node) {
@@ -355,6 +358,7 @@ button.primary { color: #fff; background: #1a73e8; border-color: #1a73e8 }
     input.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !save.disabled) save.click();
     });
+    move.addEventListener('click', () => panel.classList.toggle('top'));
     wider.addEventListener('click', () => {
       state.path.push(state.selected);
       select(state.selected.parentElement);
@@ -411,10 +415,6 @@ button.primary { color: #fff; background: #1a73e8; border-color: #1a73e8 }
       if (session === current) session = null;
     }
 
-    // Keep the panel away from the pointer when it sits over the panel's corner.
-    panel.addEventListener('mouseenter', () => {
-      if (!state.selected) panel.classList.toggle('top');
-    });
 
     const current = { stop, mode };
     session = current;

@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The panel of the element picker and of temporary removal moved to the other corner of the page whenever the pointer reached it before an element was selected, so its buttons, including "Done" in temporary removal, could not be clicked. The panel now stays in place, and a **Move panel** button moves it.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

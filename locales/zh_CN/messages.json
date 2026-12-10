@@ -223,6 +223,10 @@
     "message": "完成",
     "description": "Picker button"
   },
+  "pickerMove": {
+    "message": "移动面板",
+    "description": "Picker: moves the panel to the other corner of the page"
+  },
   "pickerInvalid": {
     "message": "选择器无效。",
     "description": "Picker status"
