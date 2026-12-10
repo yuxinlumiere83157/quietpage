@@ -4,7 +4,7 @@ name: Refresh block lists
 # EasyPrivacy, EasyList China, the Malicious Hosts Blocklist) changed upstream. If one did, it
 # moves the pins in lists.lock.json, bumps the patch version, updates the READMEs and the
 # changelog, runs every check and opens (or updates) a pull request.
-# Pull requests opened with the workflow token do not start CI, so the checks run here.
+# CI on a pull request opened with the workflow token waits for approval, so the checks run here.
 # When every check passed and every list's counts changed by at most 10%, the workflow merges
 # the pull request and starts the release workflow (a merge made with the workflow token does
 # not start it). Otherwise the pull request is left open for review, and a failed check fails
@@ -127,6 +127,7 @@ jobs:
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Merge and release
+        id: merge
         if: >-
           steps.pr.outcome == 'success' &&
           steps.tests.outcome == 'success' && steps.build.outcome == 'success' && steps.repro.outcome == 'success' &&
@@ -145,7 +146,34 @@ jobs:
           fi
           gh pr merge "$NUMBER" --merge --match-head-commit "$HEAD" --subject "Merge branch '$BRANCH'" --body ''
           gh workflow run release.yml --ref main -f publish=true
+          echo "merged=true" >> "$GITHUB_OUTPUT"
           echo "Merged pull request #$NUMBER and started the release workflow." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The pull request's own CI run was waiting for approval and never started a job. Merging
+      # ends it as a failure with no jobs, although the checks for this commit ran above, so it
+      # is removed. A run that started any job is kept.
+      - name: Remove the unstarted CI run of the merged pull request
+        if: steps.merge.outputs.merged == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            sleep 10
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD&event=pull_request" \
+              --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "failure") | .id')
+            removed=0
+            for id in $runs; do
+              jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.total_count')
+              if [ "$jobs" = 0 ]; then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+                echo "Removed CI run $id (no jobs started)."
+                removed=1
+              fi
+            done
+            if [ "$removed" = 1 ]; then break; fi
+          done
 
       - name: Fail when a check failed
         if: steps.tests.outcome == 'failure' || steps.build.outcome == 'failure' || steps.repro.outcome == 'failure'
