@@ -4,9 +4,9 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.4.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.4.0）。
 
-拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成。扩展本身没有运行时依赖，也不会自行发起网络请求。
+拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成，严格拦截的主机来自 EasyList 和基于 [URLhaus](https://urlhaus.abuse.ch/) 的 [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter)。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
 ## 功能
 
@@ -29,6 +29,14 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
   | EasyList China | 799 | 6,356 | 2,205 |
 
   样式表无法表达的扩展规则（`#?#`、`:has-text()`、`:-abp-contains()` 等）和脚本类规则（`#$#`、`+js()`）不支持，构建报告中会统计数量。
+- **严格拦截**：打开名单中网站的页面时，改为显示 Quietpage 的警告页，列出被拦截的网址和所在名单。可以选择返回、仅这次继续访问（只在当前标签页放行，直到关闭标签页或重启浏览器）或始终允许这个网站（把主机名加入设置页里的放行网站，可在那里删除）。只检查顶层页面的加载：页面从这些网站嵌入的资源（包括框架）按网络规则处理。暂停的网站不做检查。
+
+  | 名单 | 默认 | 网站数 |
+  |---|---|---|
+  | EasyList | 开启 | 543 |
+  | Malicious Hosts Blocklist (URLhaus) | 开启 | 2,481 |
+
+  EasyList 中的网站来自其 `||host^$document` 规则，这类规则拦截整个网站，由 EasyList 的开关与其他规则一起控制。Malicious Hosts Blocklist 列出 [URLhaus](https://urlhaus.abuse.ch/) 记录的传播过恶意软件的主机，去掉了热门域名，有单独的开关。名单中网站的子域名同样会被拦截，`@@||host^$document` 例外会生效。带路径或通配模式的 `$document` 规则会跳过，构建报告中会统计数量。
 - **自定义规则**：在设置页中输入 Adblock Plus 规则：
   - 网络规则：`||host^` 和 `||host/path`，支持 `$third-party` 和资源类型选项，以及 `@@` 例外；例外优先于所有名单规则；
   - 元素隐藏规则：`example.com##.banner` 作用于该网站及其子域名，`##.banner` 作用于所有网站；多个网站用逗号分隔，支持 `~site` 排除和通配网站（`example.*`）。选择器按与名单编译器相同的标准校验。自定义元素隐藏规则不受名单开关影响，在暂停的网站上不生效。
@@ -41,7 +49,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 - **Amazon 澳大利亚站**（`www.amazon.com.au`）：在桌面版搜索结果中隐藏赞助商品卡片、赞助轮播和 Sponsored Brands 视频模块。
 - **按网站暂停**：点击工具栏图标，可暂停或恢复当前网站的过滤。暂停只针对精确的源（协议、主机和端口），同时作用于页面及其内嵌框架，浏览器重启和扩展更新后依然有效。设置页列出已暂停的网站，并可将其移除。
 - **工具栏弹窗**：显示当前页面已拦截的请求数（工具栏图标上也会显示）和命中的规则，并可复制诊断信息（页面网址、扩展版本、已开启的列表、命中的规则），方便报告问题。
-- **导入和导出**：列表开关、自定义规则和已暂停的网站可以导出为 JSON 文件，再导入。
+- **导入和导出**：列表开关、自定义规则、已暂停的网站和始终允许的网站可以导出为 JSON 文件，再导入。
 - **界面语言**：英文和简体中文，跟随浏览器语言。
 
 网站规则必须同时命中两个独立信号才会隐藏内容，因此只是文字里提到 "Sponsored" 的普通条目不受影响。每条规则的来由见 [docs/sites](docs/sites/README.md)（英文）。
@@ -51,10 +59,10 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 | 权限 | 用途 |
 |---|---|
 | `declarativeNetRequest` | 用编译好的规则集、自定义规则和暂停规则拦截请求。这些规则由 Chrome 自己执行，扩展看不到请求内容。 |
-| `storage` | 在浏览器本地的扩展存储中保存设置（列表开关、包括元素隐藏规则在内的自定义规则、已暂停的网站）。 |
+| `storage` | 在浏览器本地的扩展存储中保存设置（列表开关、包括元素隐藏规则在内的自定义规则、已暂停的网站、始终允许的网站）。 |
 | `activeTab` | 打开工具栏弹窗时读取当前标签页的网址和命中的规则。 |
 | `scripting` | 注册元素隐藏和三个网站规则的内容脚本，注入元素隐藏样式，并在弹窗中选择元素拾取器时把它启动到当前页面。 |
-| 所有网站的主机权限（`<all_urls>`） | 元素隐藏在所有网站上运行，内容脚本和注入的样式需要访问每个页面。 |
+| 所有网站的主机权限（`<all_urls>`） | 元素隐藏在所有网站上运行，内容脚本和注入的样式需要访问每个页面。Chrome 也只允许扩展把有访问权限的网站的页面加载重定向到警告页。 |
 
 Chrome 会把这项主机权限显示为"读取和更改您在所有网站上的所有数据"。内容脚本只读取元素的 id 和 class 名称，并且只发送给扩展自己的后台 worker。Quietpage 不收集、不保存也不上传任何浏览数据，没有统计分析，也不会自行发起网络请求，所有处理都在浏览器内完成。如果 manifest 申请了上面以外的任何权限，构建会失败。
 
@@ -111,6 +119,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 - 元素隐藏样式要经过一次与后台 worker 的往返才会注入，页面加载时广告元素可能短暂可见。已经注入的样式会保留到页面重新加载，暂停网站或关闭列表后也是如此。
 - 自定义规则只支持上面所述的网络规则子集和元素隐藏规则；正则表达式、`domain=` 及其他选项、元素隐藏例外（`#@#`）、扩展选择器和脚本类规则会被标为不支持。一行自定义元素隐藏规则中只要有一个选择器不受支持，整行都会被拒绝；名单编译器则会保留这类行中有效的选择器。
 - 元素拾取器和临时移除只作用于顶层页面：框架内和 Shadow DOM 内的元素无法选取或移除。生成的选择器取决于页面当前的结构，对于 class 会随每次加载变化的元素，可能需要扩大范围或手动修改。在设置页删除的规则，在已打开的页面中会保留到页面重新加载。
+- 严格拦截以主机名为单位：整个网站连同子域名一起拦截；"始终允许"只作用于显示的那个主机名（`www.example.com` 和 `example.com` 是两个网站）。警告页必须能被重定向加载，因此任何网站都可以通过尝试加载它来判断是否安装了 Quietpage。
 - 各名单分别编译，同一主机出现在多个名单中时会在每个名单里各存一份，一个名单中的 `@@` 例外不影响其他名单。
 - 只有从工具栏按钮打开弹窗时，它才能访问当前标签页，从而显示命中的规则。
 - EasyList 路径规则匹配不到显式带非默认端口的网址，这与 DNR 和 ABP 的一般行为一致。
@@ -122,10 +131,11 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 
 本仓库代码以 [MIT License](LICENSE) 发布。
 
-拦截名单不包含在仓库中，而是在构建时下载，并保留各自的许可证：
+拦截名单在构建时下载，并保留各自的许可证：
 
 - **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`，SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`。
 - **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`，每个名单分片（EasyList 13 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 - **EasyList China**（[easylist/easylistchina](https://github.com/easylist/easylistchina)）：许可证与 EasyList 相同，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`，SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`。
+- **Malicious Hosts Blocklist**（[curbengh/urlhaus-filter](https://github.com/curbengh/urlhaus-filter)，[malware-filter/urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter) 的镜像）：CC0-1.0 和 MIT License，Copyright (c) 2023 Ming Di Leom。数据来自 abuse.ch 的 [URLhaus](https://urlhaus.abuse.ch/)（CC0）。名单取自 `gh-pages` 分支的 `urlhaus-filter-hosts.txt` 文件。固定在提交 `edf10087efc9c5f5e7a779927b15109409a3b830`，SHA-256 `3e211e183eb09985ca2fcfe0c1801d8d57dd344678f0c6dd4fdfc609bfa978ba`。
 
 用这些名单构建出的规则文件属于其衍生作品；如果分发构建产物，请遵守上游许可证的条款。

@@ -2,11 +2,11 @@
 
 ## Refreshing the block lists
 
-To add a list, add an entry to `lists.lock.json` (ID, name, repository, licence, commit, output file, files with SHA-256, and `defaultEnabled`) after checking that its licence allows distributing rules derived from it, run `node scripts/restore-domains.mjs`, and add the list's row and licence to both READMEs.
+To add a list, add an entry to `lists.lock.json` (ID, name, repository, licence, commit, output file, files with SHA-256, and `defaultEnabled`; optionally `branch` to follow a branch other than the default one, and `strict` for a host list used for strict blocking only) after checking that its licence allows distributing rules derived from it, run `node scripts/restore-domains.mjs`, and add the list's row and licence to both READMEs.
 
-`lists.lock.json` pins every upstream list to a commit, with the SHA-256 of each file taken from it and the list's licence. `scripts/restore-domains.mjs` downloads exactly these files and fails on any hash mismatch.
+`lists.lock.json` pins every upstream list to a commit, with the SHA-256 of each file taken from it and the list's licence. `scripts/restore-domains.mjs` downloads exactly these files and fails on any hash mismatch. The Malicious Hosts Blocklist is published on a `gh-pages` branch that is replaced by a single new commit on every update; GitHub still serves files at the replaced commits, which the build relies on, and the list refresh moves the pin to the current one.
 
-`node scripts/update-lists.mjs` refreshes the pins. For each list it resolves the upstream `HEAD` commit, downloads the pinned files at that commit and compares their hashes; a list whose files did not change keeps its old commit. If anything changed, it:
+`node scripts/update-lists.mjs` refreshes the pins. For each list it resolves the upstream `HEAD` commit (or the head of the list's `branch`), downloads the pinned files at that commit and compares their hashes; a list whose files did not change keeps its old commit. If anything changed, it:
 
 1. builds the old and the new pins and compares the compile reports of each list;
 2. writes the new pins to `lists.lock.json`;
@@ -15,7 +15,7 @@ To add a list, add an entry to `lists.lock.json` (ID, name, repository, licence,
 
 It prints a summary of the changes: rule and domain counts per list, kept and skipped entries per source, and whether the two scoped image allow rules still override a block rule in some list (the compiler drops an allow rule from a list that no longer blocks its host). `--summary-file <path>` also writes the summary as Markdown.
 
-The **Refresh block lists** workflow (`.github/workflows/refresh-lists.yml`) runs this every Monday and can be started from the Actions tab. When the lists changed, it runs the unit tests, the production build, the documentation count check and the reproducibility check, and only then opens a pull request from `chore/refresh-lists` with the summary. CI on pull requests opened with the workflow token waits for a maintainer's approval in the Actions tab; it does not need to be approved, because the checks that ran in the refresh workflow (linked in the pull request) are the ones to rely on before merging. A later run replaces the branch and updates the open pull request. Pull requests are not merged automatically; merging one publishes the release (see below).
+The **Refresh block lists** workflow (`.github/workflows/refresh-lists.yml`) runs this every Monday and can be started from the Actions tab. The Malicious Hosts Blocklist changes about twice a day, so nearly every weekly run finds a change. When the lists changed, it runs the unit tests, the production build, the documentation count check and the reproducibility check, and only then opens a pull request from `chore/refresh-lists` with the summary. CI on pull requests opened with the workflow token waits for a maintainer's approval in the Actions tab; it does not need to be approved, because the checks that ran in the refresh workflow (linked in the pull request) are the ones to rely on before merging. A later run replaces the branch and updates the open pull request. Pull requests are not merged automatically; merging one publishes the release (see below).
 
 The repository setting "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General) must be enabled for the workflow to open the pull request.
 

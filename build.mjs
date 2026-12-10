@@ -613,7 +613,7 @@ async function main() {
   }
 
   const keepNames = new Set(['manifest.json']);
-  /** @type {{ ruleset: string, name: string, homepage: string, license: string, defaultEnabled: boolean, rules?: number, allowRuleIds?: number[], cosmetic?: string }[]} */
+  /** @type {{ ruleset: string, name: string, homepage: string, license: string, defaultEnabled: boolean, rules?: number, allowRuleIds?: number[], cosmetic?: string, strict?: string, strictHosts?: number }[]} */
   const lists = [];
   const compileJobs = [];
   if (values.lists !== undefined) {
@@ -622,6 +622,9 @@ async function main() {
     const lockPath = resolve(values.lists);
     for (const list of readLock(lockPath).lists) {
       const ruleset = rulesetId(list);
+      // Element hiding and strict blocking need the background worker, which only
+      // production builds have; lists used for strict blocking only are left out of others.
+      if (list.strict && !isProd) continue;
       lists.push({
         ruleset,
         name: list.name,
@@ -632,11 +635,12 @@ async function main() {
       compileJobs.push({
         ruleset,
         enabled: list.defaultEnabled,
+        // A host list for strict blocking only: no network ruleset.
+        strictOnly: Boolean(list.strict),
         inputs: [resolve(dirname(lockPath), list.output)],
         report: resolve(values['report-dir'] ?? resolve(root, 'target', 'compile-reports'), ruleset + '.json'),
-        // Element hiding and strict blocking need the background worker, which only
-        // production builds have.
-        ...(isProd ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json`, strict: `${STRICT_DIR}/${ruleset}.json` } : {}),
+        ...(isProd ? { strict: `${STRICT_DIR}/${ruleset}.json` } : {}),
+        ...(isProd && !list.strict ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json` } : {}),
       });
     }
   } else if (values.domains.length > 0) {
@@ -674,32 +678,40 @@ async function main() {
         '-p',
         'domain-compiler',
         '--',
-        ...(exceptionsPath ? ['--exceptions', exceptionsPath] : []),
+        ...(job.strictOnly
+          ? ['--no-network', '--hosts']
+          : exceptionsPath ? ['--exceptions', exceptionsPath] : []),
         '--report',
         job.report,
         ...(job.cosmetic ? ['--cosmetic', resolve(out, job.cosmetic)] : []),
         ...(job.strict ? ['--strict', resolve(out, job.strict)] : []),
         ...job.inputs,
-        resolve(out, job.ruleset + '.json'),
+        ...(job.strictOnly ? [] : [resolve(out, job.ruleset + '.json')]),
       ];
       execFileSync('cargo', compilerArgs, { cwd: root, stdio: 'inherit' });
-      // The popup counts blocked requests from matched rules, so it needs to know which
-      // static rules are allow rules (the scoped exceptions).
-      const compiled = JSON.parse(await readFile(resolve(out, job.ruleset + '.json'), 'utf8'));
       const list = lists.find((entry) => entry.ruleset === job.ruleset);
-      list.rules = compiled.length;
-      list.allowRuleIds = compiled.filter((rule) => rule.action.type !== 'block').map((rule) => rule.id);
-      manifest.declarative_net_request.rule_resources.push({
-        id: job.ruleset,
-        enabled: job.enabled,
-        path: job.ruleset + '.json',
-      });
-      keepNames.add(job.ruleset + '.json');
+      if (!job.strictOnly) {
+        // The popup counts blocked requests from matched rules, so it needs to know which
+        // static rules are allow rules (the scoped exceptions).
+        const compiled = JSON.parse(await readFile(resolve(out, job.ruleset + '.json'), 'utf8'));
+        list.rules = compiled.length;
+        list.allowRuleIds = compiled.filter((rule) => rule.action.type !== 'block').map((rule) => rule.id);
+        manifest.declarative_net_request.rule_resources.push({
+          id: job.ruleset,
+          enabled: job.enabled,
+          path: job.ruleset + '.json',
+        });
+        keepNames.add(job.ruleset + '.json');
+      }
       if (job.strict) {
         // Lists without strict blocking hosts get no data file.
-        if (JSON.parse(await readFile(job.report, 'utf8')).strict.output.hosts > 0) {
+        const { hosts } = JSON.parse(await readFile(job.report, 'utf8')).strict.output;
+        if (hosts > 0) {
           list.strict = job.strict;
+          list.strictHosts = hosts;
           keepNames.add(STRICT_DIR);
+        } else if (job.strictOnly) {
+          throw new Error(`No strict blocking hosts in ${job.ruleset}`);
         } else {
           await rm(resolve(out, job.strict));
         }

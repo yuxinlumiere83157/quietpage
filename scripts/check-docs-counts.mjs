@@ -1,7 +1,8 @@
 // Checks that the numbers quoted in README.md, README.zh-CN.md and CHANGELOG.md match the
 // current build: per-list rule and domain counts from dist/<ruleset>.json and
 // target/compile-reports/<ruleset>.json, element hiding counts from dist/cosmetic/<ruleset>.json,
-// the pinned list versions from lists.lock.json and the
+// strict blocking counts from dist/strict/<ruleset>.json, the pinned list versions from
+// lists.lock.json and the
 // version in package.json. A pull request that refreshes the block lists has to update all
 // three files in the same change.
 //
@@ -62,16 +63,42 @@ export function cosmeticCountsFromBuild(data, report) {
   return counts;
 }
 
+/**
+ * Strict blocking figures of one list from its data file (dist/strict/<ruleset>.json), checked
+ * against the compile report. `null` for a list without strict blocking hosts.
+ */
+export function strictCountsFromBuild(data, report) {
+  const output = report.strict?.output;
+  if (!data) {
+    if (output && output.hosts > 0) {
+      throw new Error('strict blocking data missing for a list with strict blocking hosts; rebuild with `pnpm run build`');
+    }
+    return null;
+  }
+  if (!output || output.hosts !== data.hosts.length || output.excluded !== data.excluded.length) {
+    throw new Error('compile report does not match the strict blocking data; rebuild with `pnpm run build`');
+  }
+  return { hosts: data.hosts.length };
+}
+
+/** The lists with a network ruleset (lists used for strict blocking only have none). */
+export function networkLists(lists) {
+  return lists.filter(list => list.counts !== null);
+}
+
 /** Sum of the rule counts of all lists. */
 export function totalRules(lists) {
-  return lists.reduce((sum, list) => sum + list.counts.total, 0);
+  return networkLists(lists).reduce((sum, list) => sum + list.counts.total, 0);
 }
 
 /**
- * Returns the phrases each document must contain. `lists` are `{name, defaultEnabled, counts}`
- * in lock order; each becomes one row of the block list table in both READMEs.
+ * Returns the phrases each document must contain. `lists` are `{name, defaultEnabled, counts,
+ * cosmetic, strict}` in lock order; each list with a network ruleset becomes one row of the
+ * block list table in both READMEs, and each list with strict blocking hosts one row of the
+ * strict blocking table.
  */
-export function expectedPhrases(lists, pins) {
+export function expectedPhrases(allLists, pins) {
+  const lists = networkLists(allLists);
   const all = fmt(totalRules(lists));
   const onByDefault = fmt(totalRules(lists.filter(list => list.defaultEnabled)));
   // With every list on by default the table rows say so; there is no separate subtotal.
@@ -85,12 +112,15 @@ export function expectedPhrases(lists, pins) {
     const c = list.cosmetic;
     return `| ${list.name} | ${[c.genericSelectors, c.siteSelectors, c.sites].map(fmt).join(' | ')} |`;
   });
+  const strictRow = (list, on, off) => `| ${list.name} | ${list.defaultEnabled ? on : off} | ${fmt(list.strict.hosts)} |`;
+  const withStrict = allLists.filter(list => list.strict);
   return {
     'README.md': [
       `${all} static rules in ${lists.length} lists`,
       ...(someOff ? [`${onByDefault} of them in the lists that are on by default`] : []),
       ...lists.map(list => row(list, 'on', 'off')),
       ...cosmeticRows,
+      ...withStrict.map(list => strictRow(list, 'on', 'off')),
       `(version ${pins.version})`,
       ...pins.phrases,
     ],
@@ -99,6 +129,7 @@ export function expectedPhrases(lists, pins) {
       ...(someOff ? [`默认开启的列表共 ${onByDefault} 条`] : []),
       ...lists.map(list => row(list, '开启', '关闭')),
       ...cosmeticRows,
+      ...withStrict.map(list => strictRow(list, '开启', '关闭')),
       `（${pins.version}）`,
       ...pins.phrases,
     ],
@@ -143,26 +174,32 @@ export function pinsFromLock(lock, version) {
 /** Per-list counts of the build in `repoRoot`, in lock order. */
 export async function countsForLock(lock, repoRoot) {
   const lists = [];
+  const optional = async path => {
+    try {
+      return JSON.parse(await readFile(resolve(repoRoot, path), 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }
+  };
   for (const list of lock.lists) {
     const ruleset = rulesetId(list);
-    let rules;
+    let rules = null;
     let report;
     try {
-      rules = JSON.parse(await readFile(resolve(repoRoot, 'dist', ruleset + '.json'), 'utf8'));
+      // Lists used for strict blocking only have a compile report but no ruleset.
+      if (!list.strict) rules = JSON.parse(await readFile(resolve(repoRoot, 'dist', ruleset + '.json'), 'utf8'));
       report = JSON.parse(await readFile(resolve(repoRoot, 'target', 'compile-reports', ruleset + '.json'), 'utf8'));
     } catch (error) {
       throw new Error(`build output for ${list.name} missing, run \`pnpm run build\` first (${error.message})`);
     }
-    let cosmeticData = null;
-    try {
-      cosmeticData = JSON.parse(await readFile(resolve(repoRoot, 'dist', 'cosmetic', ruleset + '.json'), 'utf8'));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
+    const strict = strictCountsFromBuild(await optional(`dist/strict/${ruleset}.json`), report);
+    if (list.strict && !strict) throw new Error(`strict blocking data for ${list.name} missing, run \`pnpm run build\` first`);
     lists.push({
       id: list.id, name: list.name, ruleset, defaultEnabled: list.defaultEnabled, rules, report,
-      counts: countsFromBuild(rules, report),
-      cosmetic: cosmeticCountsFromBuild(cosmeticData, report),
+      counts: rules ? countsFromBuild(rules, report) : null,
+      cosmetic: rules ? cosmeticCountsFromBuild(await optional(`dist/cosmetic/${ruleset}.json`), report) : null,
+      strict,
     });
   }
   return lists;
@@ -189,7 +226,7 @@ async function main() {
     for (const problem of problems) console.error(`  ${problem}`);
     return 1;
   }
-  console.log(`check-docs-counts: PASS (${fmt(totalRules(lists))} rules in ${lists.length} lists)`);
+  console.log(`check-docs-counts: PASS (${fmt(totalRules(lists))} rules in ${networkLists(lists).length} lists)`);
   return 0;
 }
 

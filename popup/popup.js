@@ -2,6 +2,7 @@ import { localize, t } from './i18n.js';
 import { LISTS } from './lists.js';
 import { CUSTOM_RULE_FIRST_ID, loadSettings, updateSettings } from './settings.js';
 import { compileCustomRules } from './custom-rules.js';
+import { STRICT_RULE_FIRST_ID } from './strict.js';
 
 const button = document.querySelector('#toggle');
 const status = document.querySelector('#status');
@@ -52,6 +53,8 @@ function describeMatches(rulesMatchedInfo) {
       if (index < 0) {
         label = t('matchPause');
         allow = true;
+      } else if (ruleId >= STRICT_RULE_FIRST_ID) {
+        label = t('matchStrict');
       } else {
         label = t('matchCustom', custom.sources[index] ?? '#' + ruleId);
         allow = custom.rules[index]?.action.type === 'allow';

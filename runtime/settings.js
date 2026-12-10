@@ -164,7 +164,10 @@ export async function applySettings(settings, api = chrome) {
   const enabled = new Set(await dnr.getEnabledRulesets());
   const enableRulesetIds = [];
   const disableRulesetIds = [];
+  // Lists used for strict blocking only have no static ruleset.
+  const strictOnly = new Set(LISTS.filter(list => list.rules === undefined).map(list => list.ruleset));
   for (const [ruleset, on] of Object.entries(settings.lists)) {
+    if (strictOnly.has(ruleset)) continue;
     if (on && !enabled.has(ruleset)) enableRulesetIds.push(ruleset);
     if (!on && enabled.has(ruleset)) disableRulesetIds.push(ruleset);
   }

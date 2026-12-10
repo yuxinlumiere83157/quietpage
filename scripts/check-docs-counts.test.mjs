@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkDocs, cosmeticCountsFromBuild, countsFromBuild, expectedPhrases, pinsFromLock, totalRules } from './check-docs-counts.mjs';
+import { checkDocs, cosmeticCountsFromBuild, countsFromBuild, expectedPhrases, pinsFromLock, strictCountsFromBuild, totalRules } from './check-docs-counts.mjs';
 
 const block = condition => ({ action: { type: 'block' }, condition });
 const rules = [
@@ -141,6 +141,37 @@ describe('check-docs-counts', () => {
         assert.ok(phrases[file].includes('| One | 13,632 | 16,660 | 8,236 |'), file);
         assert.equal(phrases[file].filter(phrase => phrase.startsWith('| Two |')).length, 1, 'no element hiding row for Two');
       }
+    });
+  });
+
+  describe('strict blocking', () => {
+    const strictReport = { strict: { output: { hosts: 2, excluded: 1 } } };
+    const data = { hosts: ['a.test', 'b.test'], excluded: ['ok.a.test'] };
+
+    it('counts hosts and checks them against the report', () => {
+      assert.deepEqual(strictCountsFromBuild(data, strictReport), { hosts: 2 });
+      assert.equal(strictCountsFromBuild(null, report), null);
+      assert.equal(strictCountsFromBuild(null, { strict: { output: { hosts: 0, excluded: 0 } } }), null);
+      assert.throws(() => strictCountsFromBuild(null, strictReport), /data missing/);
+      assert.throws(() => strictCountsFromBuild({ ...data, excluded: [] }, strictReport), /does not match/);
+    });
+
+    it('leaves lists without a ruleset out of the rule counts and adds a strict blocking row per list', () => {
+      const lists = [
+        ...listsWith(countsFromBuild(rules, report)),
+        { name: 'Hosts', defaultEnabled: true, counts: null, cosmetic: null, strict: { hosts: 2481 } },
+      ];
+      lists[0].strict = { hosts: 543 };
+      assert.equal(totalRules(lists), 8);
+      const phrases = expectedPhrases(lists, pins);
+      assert.ok(phrases['README.md'].includes('8 static rules in 2 lists'));
+      assert.ok(phrases['README.zh-CN.md'].includes('2 个列表共 8 条静态规则'));
+      for (const [file, on] of [['README.md', 'on'], ['README.zh-CN.md', '开启']]) {
+        assert.ok(phrases[file].includes(`| One | ${on} | 543 |`), file);
+        assert.ok(phrases[file].includes(`| Hosts | ${on} | 2,481 |`), file);
+        assert.equal(phrases[file].filter(phrase => phrase.startsWith('| Hosts |')).length, 1, 'no block list row for Hosts');
+      }
+      assert.deepEqual(checkDocs(docsFor(lists), lists, pins), []);
     });
   });
 });

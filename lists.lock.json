@@ -73,6 +73,20 @@
       "files": [
         { "path": "easylistchina.txt", "sha256": "a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6" }
       ]
+    },
+    {
+      "id": "urlhaus",
+      "name": "Malicious Hosts Blocklist (URLhaus)",
+      "repository": "curbengh/urlhaus-filter",
+      "license": "CC0-1.0 AND MIT",
+      "defaultEnabled": true,
+      "branch": "gh-pages",
+      "commit": "edf10087efc9c5f5e7a779927b15109409a3b830",
+      "strict": true,
+      "output": "urlhaus.txt",
+      "files": [
+        { "path": "urlhaus-filter-hosts.txt", "sha256": "3e211e183eb09985ca2fcfe0c1801d8d57dd344678f0c6dd4fdfc609bfa978ba" }
+      ]
     }
   ]
 }

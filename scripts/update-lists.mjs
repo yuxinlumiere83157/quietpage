@@ -29,28 +29,37 @@ const fmt = n => n.toLocaleString('en-US');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const short = commit => commit.slice(0, 7);
 
-/** Latest commit on the default branch of a GitHub repository, via `git ls-remote`. */
-export function latestCommit(repository, run = execFileSync) {
-  const out = run('git', ['ls-remote', `https://github.com/${repository}.git`, 'HEAD'], { encoding: 'utf8' });
+/**
+ * Latest commit of a GitHub repository, via `git ls-remote`: of `branch` when given, else of
+ * the default branch.
+ */
+export function latestCommit(repository, branch, run = execFileSync) {
+  const ref = branch === undefined ? 'HEAD' : `refs/heads/${branch}`;
+  const out = run('git', ['ls-remote', `https://github.com/${repository}.git`, ref], { encoding: 'utf8' });
   const commit = out.split(/\s+/)[0];
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`cannot resolve HEAD of ${repository}`);
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`cannot resolve ${ref} of ${repository}`);
   return commit;
 }
 
 /**
  * Returns the new lock and the ids of the lists whose files changed. A list whose files are
  * byte-identical at the newer commit keeps its old commit, so unrelated upstream commits
- * do not produce a refresh. Lists from the same repository (EasyList and EasyPrivacy) always
- * share one commit: when one of them changes, the others move to that commit too, so the
- * READMEs can name a single commit per repository.
+ * do not produce a refresh.
+ * Lists from the same repository and branch (EasyList and EasyPrivacy) always share one
+ * commit: when one of them changes, the others move to that commit too, so the READMEs can
+ * name a single commit per repository.
  */
 export async function planUpdate(lock, { resolveCommit, fetchBytes }) {
   const next = structuredClone(lock);
   const changed = [];
-  const repositories = [...new Set(next.lists.map(list => list.repository))];
-  for (const repository of repositories) {
-    const lists = next.lists.filter(list => list.repository === repository);
-    const commit = await resolveCommit(repository);
+  const sources = new Map();
+  for (const list of next.lists) {
+    const key = `${list.repository}#${list.branch ?? ''}`;
+    if (!sources.has(key)) sources.set(key, { repository: list.repository, branch: list.branch, lists: [] });
+    sources.get(key).lists.push(list);
+  }
+  for (const { repository, branch, lists } of sources.values()) {
+    const commit = await resolveCommit(repository, branch);
     const moved = [];
     for (const list of lists) {
       if (commit === list.commit) continue;
@@ -147,6 +156,7 @@ export function scopedExceptionStatus(lists, exceptions) {
   const covers = (domains, host) => domains.some(d => host === d || host.endsWith(`.${d}`));
   return exceptions.map(exception => {
     for (const list of lists) {
+      if (!list.rules) continue;
       const allow = list.rules.find(rule =>
         rule.action.type === 'allow' &&
         rule.condition.initiatorDomains?.includes(exception.initiatorDomain) &&
@@ -179,6 +189,7 @@ export function formatSummary({ oldLock, newLock, changed, before, after, except
     '| List | Rules | Whole-domain hosts | Resource-type rules | Host-and-path rules | Allow rules |',
     '|---|---|---|---|---|---|');
   for (const list of after.lists) {
+    if (!list.counts) continue;
     const a = list.counts;
     const b = before.lists.find(entry => entry.id === list.id).counts;
     lines.push(`| ${list.name} | ${['total', 'wholeDomainHosts', 'typedRules', 'pathRules', 'allowRules'].map(key => change(b[key], a[key])).join(' | ')} |`);
@@ -194,9 +205,20 @@ export function formatSummary({ oldLock, newLock, changed, before, after, except
       lines.push(`| ${list.name} | ${['genericSelectors', 'siteSelectors', 'sites'].map(key => change(b[key], a[key])).join(' | ')} |`);
     }
   }
+  const withStrict = after.lists.filter(list => list.strict || before.lists.find(entry => entry.id === list.id)?.strict);
+  if (withStrict.length > 0) {
+    lines.push('', '### Strict blocking', '', '| List | Hosts |', '|---|---|');
+    for (const list of withStrict) {
+      const b = before.lists.find(entry => entry.id === list.id)?.strict?.hosts ?? 0;
+      lines.push(`| ${list.name} | ${change(b, list.strict?.hosts ?? 0)} |`);
+    }
+  }
   lines.push('', '### Sources', '', '| Source | Kept before | Kept after | Skipped before | Skipped after |', '|---|---|---|---|---|');
-  const beforeSources = before.lists.flatMap(list => list.report.sources);
-  for (const source of after.lists.flatMap(list => list.report.sources)) {
+  // The report of a list used for strict blocking only has its sources under `strict`.
+  const sourcesOf = list => list.report.sources ??
+    list.report.strict.sources.map(s => ({ name: s.name, kept: s.acceptedLines, skippedTotal: s.skippedTotal }));
+  const beforeSources = before.lists.flatMap(sourcesOf);
+  for (const source of after.lists.flatMap(sourcesOf)) {
     const old = beforeSources.find(s => s.name === source.name) ?? { kept: 0, skippedTotal: 0 };
     lines.push(`| ${source.name} | ${fmt(old.kept)} | ${fmt(source.kept)} | ${fmt(old.skippedTotal)} | ${fmt(source.skippedTotal)} |`);
   }
@@ -241,7 +263,7 @@ async function main() {
   const lockPath = resolve(REPO_ROOT, 'lists.lock.json');
   const oldLock = readLock(lockPath);
   const { lock: newLock, changed } = await planUpdate(oldLock, {
-    resolveCommit: repository => latestCommit(repository),
+    resolveCommit: (repository, branch) => latestCommit(repository, branch),
     fetchBytes: downloadBytes,
   });
   if (changed.length === 0) {

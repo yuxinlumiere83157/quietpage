@@ -39,8 +39,11 @@ function renderLists() {
     const name = document.createElement('strong');
     name.textContent = list.name;
     const details = document.createElement('small');
-    details.textContent = [t('listRules', list.rules.toLocaleString()), list.license && t('listLicense', list.license)]
-      .filter(Boolean).join(' · ');
+    details.textContent = [
+      list.rules !== undefined && t('listRules', list.rules.toLocaleString()),
+      list.strictHosts !== undefined && t('listStrictHosts', list.strictHosts.toLocaleString()),
+      list.license && t('listLicense', list.license),
+    ].filter(Boolean).join(' · ');
     if (list.homepage) {
       const link = document.createElement('a');
       link.href = list.homepage;

@@ -96,6 +96,10 @@
       }
     }
   },
+  "matchStrict": {
+    "message": "严格拦截：页面换成了警告页",
+    "description": "Matched rule description"
+  },
   "matchList": {
     "message": "$LIST$，规则 $ID$",
     "description": "Matched rule description: list name and rule number",
@@ -261,6 +265,15 @@
   "listRules": {
     "message": "$COUNT$ 条规则",
     "description": "Number of rules in a list",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "listStrictHosts": {
+    "message": "打开时拦截 $COUNT$ 个网站",
+    "description": "打开后会显示警告页的网站数",
     "placeholders": {
       "count": {
         "content": "$1"

@@ -1,6 +1,11 @@
 // Reads, validates and writes lists.lock.json, which pins every upstream block list to a
 // commit and the SHA-256 of each file taken from it. scripts/restore-domains.mjs downloads
 // exactly these files; scripts/update-lists.mjs moves the pins to newer upstream commits.
+//
+// Optional keys:
+// - `branch`: the upstream branch to follow instead of the default branch.
+// - `strict`: the list is a host list used for strict blocking only (see
+//   crates/domain-compiler/src/strict.rs); it has no network ruleset.
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +18,8 @@ const ID_RE = /^[a-z][a-z0-9-]*$/;
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const PATH_RE = /^[\w.-]+(\/[\w.-]+)*$/;
 const OUTPUT_RE = /^[\w.-]+\.txt$/;
-const LIST_KEYS = ['id', 'name', 'repository', 'license', 'source', 'defaultEnabled', 'commit', 'output', 'files'];
+const BRANCH_RE = /^[\w.-]+(\/[\w.-]+)*$/;
+const LIST_KEYS = ['id', 'name', 'repository', 'license', 'source', 'defaultEnabled', 'branch', 'commit', 'strict', 'output', 'files'];
 
 function fail(message) {
   throw new Error(`lists.lock.json: ${message}`);
@@ -41,7 +47,9 @@ export function validateLock(lock) {
     if (list.source !== undefined && !/^https:\/\/\S+$/.test(list.source)) fail(`${label}: invalid source`);
     if (typeof list.defaultEnabled !== 'boolean') fail(`${label}: defaultEnabled must be true or false`);
     if (typeof list.repository !== 'string' || !REPO_RE.test(list.repository)) fail(`${label}: invalid repository`);
+    if (list.branch !== undefined && (typeof list.branch !== 'string' || !BRANCH_RE.test(list.branch))) fail(`${label}: invalid branch`);
     if (typeof list.commit !== 'string' || !COMMIT_RE.test(list.commit)) fail(`${label}: invalid commit`);
+    if (list.strict !== undefined && list.strict !== true) fail(`${label}: strict must be true when present`);
     if (typeof list.output !== 'string' || !OUTPUT_RE.test(list.output)) fail(`${label}: invalid output`);
     if (outputs.has(list.output)) fail(`${label}: duplicate output ${list.output}`);
     outputs.add(list.output);

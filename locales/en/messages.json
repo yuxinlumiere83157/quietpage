@@ -96,6 +96,10 @@
       }
     }
   },
+  "matchStrict": {
+    "message": "Strict blocking: page replaced by a warning",
+    "description": "Matched rule description"
+  },
   "matchList": {
     "message": "$LIST$, rule $ID$",
     "description": "Matched rule description: list name and rule number",
@@ -261,6 +265,15 @@
   "listRules": {
     "message": "$COUNT$ rules",
     "description": "Number of rules in a list",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "listStrictHosts": {
+    "message": "$COUNT$ sites blocked when opened",
+    "description": "Number of sites whose pages open the warning page",
     "placeholders": {
       "count": {
         "content": "$1"
