@@ -249,6 +249,18 @@ describe('package-candidate CLI', () => {
     assert.equal(parsedReportA.outDir, outA);
     assert.equal(parsedReportB.outDir, outB);
     assert.ok(parsedReportA.generatedAt);
+
+    // The Firefox package has the same files; only the manifest differs.
+    const outF = join(tmp, 'out-firefox');
+    await runPackager(srcA, ['--out-dir', outF, '--git-sha', FIXED_SHA, '--target', 'firefox']);
+    const firefoxZip = readZip(await readFile(join(outF, `quietpage-${pkg.version}-firefox-${FIXED_SHA.slice(0, 7)}.zip`)));
+    assert.deepEqual(firefoxZip.map((e) => e.name), parsedZip.map((e) => e.name));
+    const firefoxManifest = JSON.parse(firefoxZip.find((e) => e.name === 'manifest.json').data.toString('utf8'));
+    assert.deepEqual(firefoxManifest.background, { scripts: ['background.js'], type: 'module' });
+    assert.ok(firefoxManifest.browser_specific_settings.gecko.id);
+    for (const entry of firefoxZip.filter((e) => e.name !== 'manifest.json')) {
+      assert.deepEqual(entry.data, parsedZip.find((e) => e.name === entry.name).data, entry.name);
+    }
   });
 
   it('excludes browser-generated _metadata from ZIP and rejects bad inputs, missing files, and extra files while preserving prior good output', async (t) => {

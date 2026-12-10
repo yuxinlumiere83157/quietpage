@@ -6,7 +6,8 @@ import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { STRICT_WEB_ACCESSIBLE_RESOURCES, checkBudget, cosmeticDataErrors, isHideSelector } from './check-budget.mjs';
+import { firefoxManifest } from '../build.mjs';
+import { STRICT_WEB_ACCESSIBLE_RESOURCES, checkBudget, cosmeticDataErrors, firefoxManifestErrors, isHideSelector } from './check-budget.mjs';
 
 const execFileAsync = promisify(execFile);
 const scriptPath = fileURLToPath(new URL('./check-budget.mjs', import.meta.url));
@@ -780,5 +781,54 @@ describe('checkBudget', () => {
         assert.ok((await checkBudget(dir, {})).errors.some((e) => e.includes('Warning page without strict blocking data') || e.includes('web_accessible_resources')));
       });
     });
+
+    it('accepts the Firefox manifest of the same build and checks its keys', async () => {
+      const firefox = firefoxManifest(strictManifest);
+      await withTempDist({ ...strictFiles, 'manifest.json': firefox }, async (dir) => {
+        assert.deepEqual((await checkBudget(dir, {})).errors, []);
+      });
+      const cases = [
+        [{ ...firefox, background: strictManifest.background }, "manifest.background must be { scripts: ['background.js'], type: 'module' }"],
+        [{ ...firefox, minimum_chrome_version: '111' }, 'no minimum_chrome_version'],
+        [{ ...strictManifest, background: firefox.background }, "manifest.background must be { service_worker: 'background.js', type: 'module' }"],
+      ];
+      for (const [manifest, message] of cases) {
+        await withTempDist({ ...strictFiles, 'manifest.json': manifest }, async (dir) => {
+          const result = await checkBudget(dir, {});
+          assert.ok(result.errors.some((e) => e.includes(message)), `${message}: ${result.errors.join('; ')}`);
+        });
+      }
+    });
+  });
+});
+
+describe('Firefox manifest', () => {
+  const chrome = { ...baseManifest, ...uiManifest, permissions: ['declarativeNetRequest', 'activeTab', 'storage'] };
+
+  it('runs the background modules as an event page and adds the add-on ID', () => {
+    const firefox = firefoxManifest(chrome);
+    assert.equal(firefox.minimum_chrome_version, undefined);
+    assert.deepEqual(firefox.background, { scripts: ['background.js'], type: 'module' });
+    assert.match(firefox.browser_specific_settings.gecko.id, /^\{[0-9a-f-]{36}\}$/);
+    assert.deepEqual(firefox.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
+    assert.deepEqual(firefox.permissions, chrome.permissions, 'the same permissions');
+    assert.deepEqual(firefoxManifestErrors(firefox), []);
+    assert.deepEqual(firefoxManifestErrors(chrome), [], 'Chrome builds have no Firefox keys');
+    assert.equal(firefoxManifest(baseManifest).background, undefined, 'no background without one in Chrome');
+  });
+
+  it('rejects incomplete Firefox keys', () => {
+    const firefox = firefoxManifest(chrome);
+    const gecko = firefox.browser_specific_settings.gecko;
+    const cases = [
+      [{ browser_specific_settings: { gecko, safari: {} } }, 'only gecko'],
+      [{ browser_specific_settings: { gecko: { ...gecko, id: 'quietpage@example' } } }, 'braced UUID'],
+      [{ browser_specific_settings: { gecko: { ...gecko, strict_min_version: undefined } } }, 'strict_min_version'],
+      [{ browser_specific_settings: { gecko: { ...gecko, data_collection_permissions: undefined } } }, 'data_collection_permissions'],
+    ];
+    for (const [change, message] of cases) {
+      const errors = firefoxManifestErrors({ ...firefox, ...change });
+      assert.ok(errors.some((e) => e.includes(message)), `${message}: ${errors.join('; ')}`);
+    }
   });
 });
