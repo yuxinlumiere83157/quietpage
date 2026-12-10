@@ -1,12 +1,14 @@
 name: Refresh block lists
 
 # Once a week (or when run manually) checks whether any pinned list (anti-AD, EasyList,
-# EasyPrivacy, EasyList China) changed upstream. If one did, it moves the pins in
-# lists.lock.json, bumps the patch version, updates the READMEs and the changelog, runs every
-# check and opens (or updates) a pull request.
-# Pull requests opened with the workflow token do not start CI, so the checks run here,
-# before the pull request is opened. Merging the pull request publishes the release.
-# See docs/releasing.md.
+# EasyPrivacy, EasyList China, the Malicious Hosts Blocklist) changed upstream. If one did, it
+# moves the pins in lists.lock.json, bumps the patch version, updates the READMEs and the
+# changelog, runs every check and opens (or updates) a pull request.
+# Pull requests opened with the workflow token do not start CI, so the checks run here.
+# When every check passed and every list's counts changed by at most 10%, the workflow merges
+# the pull request and starts the release workflow (a merge made with the workflow token does
+# not start it). Otherwise the pull request is left open for review, and a failed check fails
+# this run. See docs/releasing.md.
 on:
   schedule:
     - cron: '23 4 * * 1'
@@ -32,6 +34,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     env:
       BRANCH: chore/refresh-lists
     steps:
@@ -55,26 +58,38 @@ jobs:
           node scripts/update-lists.mjs --summary-file "$RUNNER_TEMP/summary.md"
           if [ -f "$RUNNER_TEMP/summary.md" ]; then cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
 
+      # The checks record their outcome instead of stopping the run, so that the pull request
+      # is still opened (and left open) when one fails.
       - name: Full unit tests (Rust + Node)
+        id: tests
         if: steps.update.outputs.changed == 'true'
+        continue-on-error: true
         run: pnpm run test
 
       # The unit tests overwrite build outputs, so build again before the count check.
       - name: Production build, budget and documentation counts
+        id: build
         if: steps.update.outputs.changed == 'true'
+        continue-on-error: true
         run: pnpm run build && node scripts/check-docs-counts.mjs
 
       - name: Reproducibility check
+        id: repro
         if: steps.update.outputs.changed == 'true'
+        continue-on-error: true
         run: node scripts/check-reproducible.mjs
 
       - name: Open or update the pull request
+        id: pr
         if: steps.update.outputs.changed == 'true' && inputs.open_pull_request != false
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.update.outputs.version }}
           TOTAL: ${{ steps.update.outputs.total }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TESTS: ${{ steps.tests.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          REPRO: ${{ steps.repro.outcome }}
         run: |
           title="chore: update block lists ($TOTAL rules)"
           {
@@ -84,14 +99,14 @@ jobs:
             echo
             echo "### Checks"
             echo
-            echo "Passed in [this workflow run]($RUN_URL) before the pull request was opened:"
+            echo "Results in [this workflow run]($RUN_URL):"
             echo
-            echo "- \`pnpm run test\` (Rust and Node unit tests)"
-            echo "- \`pnpm run build\` (production build and budget check)"
-            echo "- \`node scripts/check-docs-counts.mjs\`"
-            echo "- \`node scripts/check-reproducible.mjs\`"
+            echo "- \`pnpm run test\` (Rust and Node unit tests): $TESTS"
+            echo "- \`pnpm run build\` and \`node scripts/check-docs-counts.mjs\`: $BUILD"
+            echo "- \`node scripts/check-reproducible.mjs\`: $REPRO"
           } > "$RUNNER_TEMP/body.md"
 
+          base=$(git rev-parse HEAD)
           git config user.name 'github-actions[bot]'
           git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
           git switch -c "$BRANCH"
@@ -100,9 +115,40 @@ jobs:
           # The branch only ever holds the latest refresh, so it is replaced on every run.
           git push --force origin "$BRANCH"
 
-          existing=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
-          if [ -n "$existing" ]; then
-            gh pr edit "$existing" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
           fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Merge and release
+        if: >-
+          steps.pr.outcome == 'success' &&
+          steps.tests.outcome == 'success' && steps.build.outcome == 'success' && steps.repro.outcome == 'success' &&
+          steps.update.outputs.within_limit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          BASE: ${{ steps.pr.outputs.base }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          # Merge only what was checked: main must not have moved since this run started.
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$main" != "$BASE" ]; then
+            echo "main moved from $BASE to $main; leaving pull request #$NUMBER open." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh pr merge "$NUMBER" --merge --match-head-commit "$HEAD" --subject "Merge branch '$BRANCH'" --body ''
+          gh workflow run release.yml --ref main -f publish=true
+          echo "Merged pull request #$NUMBER and started the release workflow." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail when a check failed
+        if: steps.tests.outcome == 'failure' || steps.build.outcome == 'failure' || steps.repro.outcome == 'failure'
+        run: |
+          echo "A check failed; the pull request is left open." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1

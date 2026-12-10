@@ -54,6 +54,7 @@ Options:
                        with --build-dir; still runs budget checks and manifest-derived selection)
   --name <basename>    Override candidate artifact basename
                        (default: quietpage-<manifestVersion>-<shortSha>)
+  --target <browser>   chrome (default) or firefox
   --git-sha <sha>      Override Git SHA (40-hex or 7-40 hex, for detached/archive builds)
   --allow-network      Do not force CARGO_NET_OFFLINE=true during build
   -h, --help           Show this help
@@ -385,6 +386,10 @@ export async function packageCandidate(options = {}) {
   const rulesDir = resolve(options.rulesDir ?? resolve(repoRoot, 'rules'));
   const disable = Array.isArray(options.disable) ? options.disable : [];
   const offline = options.offline !== false;
+  const target = options.target ?? 'chrome';
+  if (target !== 'chrome' && target !== 'firefox') {
+    throw new PackageError(`Unknown target: ${target}`, EXIT_CODES.INPUT_ERROR);
+  }
   const useDomains = Array.isArray(options.domains) && options.domains.length > 0;
   if (useDomains && options.lists !== undefined) {
     throw new PackageError('--lists and --domains cannot be used together', EXIT_CODES.INPUT_ERROR);
@@ -450,6 +455,8 @@ export async function packageCandidate(options = {}) {
         rulesDir,
         '--out',
         distDir,
+        '--target',
+        target,
       ];
       for (const d of disable) {
         buildArgs.push('--disable', d);
@@ -504,7 +511,7 @@ export async function packageCandidate(options = {}) {
     }
 
     const artifactBase = validateSafeBasename(
-      options.name ?? `quietpage-${manifestVersion}-${gitInfo.shortSha}`,
+      options.name ?? `quietpage-${manifestVersion}${target === 'firefox' ? '-firefox' : ''}-${gitInfo.shortSha}`,
     );
 
     // 5. Create deterministic ZIP in staging dir and verify it by reading back
@@ -659,6 +666,7 @@ async function main() {
         'from-dist': { type: 'string' },
         name: { type: 'string' },
         'git-sha': { type: 'string' },
+        target: { type: 'string' },
         'allow-network': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },
@@ -686,6 +694,7 @@ async function main() {
       fromDist: values['from-dist'] ? resolve(process.cwd(), values['from-dist']) : undefined,
       name: values.name,
       gitSha: values['git-sha'],
+      target: values.target,
       offline: !values['allow-network'],
     });
 

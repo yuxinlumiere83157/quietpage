@@ -10,6 +10,9 @@ let tab;
 let origin;
 let settings;
 let activity = { blocked: 0, matches: [], error: null };
+// Firefox offers getMatchedRules only with the declarativeNetRequestFeedback permission
+// ("Read your browsing history"), which this extension does not ask for.
+const matchesReported = typeof chrome.declarativeNetRequest.getMatchedRules === 'function';
 
 localize();
 
@@ -84,6 +87,13 @@ async function renderActivity() {
   const section = document.querySelector('#activity');
   const list = document.querySelector('#matches');
   const note = document.querySelector('#matches-note');
+  if (!matchesReported) {
+    section.hidden = false;
+    document.querySelector('#count').textContent = '';
+    note.hidden = false;
+    note.textContent = t('matchesNotReported');
+    return;
+  }
   try {
     const { rulesMatchedInfo } = await chrome.declarativeNetRequest.getMatchedRules({ tabId: tab.id });
     activity = { ...describeMatches(rulesMatchedInfo), error: null };
@@ -114,7 +124,9 @@ function diagnostics() {
     ...(LISTS.some(list => list.strict) ? [`Always-allowed sites: ${settings?.allowedSites.length ?? 'n/a'}`] : []),
     `Site paused: ${origin && settings ? settings.pausedOrigins.includes(origin) : 'n/a'}`,
   ];
-  if (activity.error) {
+  if (!matchesReported) {
+    lines.push('Matched rules: not reported by this browser');
+  } else if (activity.error) {
     lines.push(`Matched rules: unavailable (${activity.error})`);
   } else {
     lines.push(`Blocked on this page: ${activity.blocked}`, 'Matched rules:');

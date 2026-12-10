@@ -117,17 +117,40 @@ function isWildcardHostPermission(pattern) {
 
 const MODULE_SERVICE_WORKER_RE = /^background\.js(?:\?v=[0-9a-f]{8})?$/;
 
-function isExactModuleBackground(background) {
+/**
+ * The background modules run as a service worker in Chrome and as an event page in Firefox
+ * builds, which are the builds with `browser_specific_settings.gecko`.
+ */
+function isExactModuleBackground(background, firefox) {
   if (background === null || typeof background !== 'object' || Array.isArray(background)) {
     return false;
   }
   const keys = Object.keys(background);
-  return (
-    keys.length === 2 &&
-    typeof background.service_worker === 'string' &&
-    MODULE_SERVICE_WORKER_RE.test(background.service_worker) &&
-    background.type === 'module'
-  );
+  if (keys.length !== 2 || background.type !== 'module') return false;
+  if (firefox) {
+    return Array.isArray(background.scripts) && background.scripts.length === 1 && background.scripts[0] === 'background.js';
+  }
+  return typeof background.service_worker === 'string' && MODULE_SERVICE_WORKER_RE.test(background.service_worker);
+}
+
+/** Problems with the Firefox-only manifest keys; Chrome builds must not have them. */
+export function firefoxManifestErrors(manifest) {
+  const settings = manifest.browser_specific_settings;
+  if (settings === undefined) return [];
+  const errors = [];
+  const gecko = settings?.gecko;
+  if (Object.keys(settings ?? {}).join() !== 'gecko' || gecko === null || typeof gecko !== 'object') {
+    return ['manifest.browser_specific_settings must hold only gecko'];
+  }
+  if (typeof gecko.id !== 'string' || !/^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/.test(gecko.id)) {
+    errors.push('manifest.browser_specific_settings.gecko.id must be a braced UUID');
+  }
+  if (typeof gecko.strict_min_version !== 'string') errors.push('manifest.browser_specific_settings.gecko.strict_min_version is required');
+  if (JSON.stringify(gecko.data_collection_permissions) !== JSON.stringify({ required: ['none'] })) {
+    errors.push('manifest.browser_specific_settings.gecko.data_collection_permissions must be { required: ["none"] }');
+  }
+  if (manifest.minimum_chrome_version !== undefined) errors.push('Firefox builds have no minimum_chrome_version');
+  return errors;
 }
 
 /**
@@ -290,6 +313,8 @@ export async function checkBudget(distDir, options = {}) {
     errors.push('Enabled site scripts/styles require scripting permission');
   }
 
+  errors.push(...firefoxManifestErrors(manifest));
+
   // Check always-forbidden manifest fields (content_scripts is forbidden in both states)
   for (const key of ALWAYS_FORBIDDEN_MANIFEST_KEYS) {
     const val = manifest[key];
@@ -322,8 +347,10 @@ export async function checkBudget(distDir, options = {}) {
     errors.push('Permission expansion not allowed: storage');
   }
   if (needsRuntime) {
-    if (!isExactModuleBackground(manifest.background)) {
-      errors.push("manifest.background must be { service_worker: 'background.js', type: 'module' }");
+    if (!isExactModuleBackground(manifest.background, manifest.browser_specific_settings !== undefined)) {
+      errors.push(manifest.browser_specific_settings !== undefined
+        ? "manifest.background must be { scripts: ['background.js'], type: 'module' }"
+        : "manifest.background must be { service_worker: 'background.js', type: 'module' }");
     }
     if (!permissions.includes('storage')) errors.push('The background worker requires the storage permission');
     for (const path of RUNTIME_FILES) {

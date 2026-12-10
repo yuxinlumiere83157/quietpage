@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
+### Added
+
+- A Firefox build: `node build.mjs --target firefox` and `scripts/package-candidate.mjs --target firefox` produce the same extension with a Firefox manifest (an event page background script, an add-on ID, Firefox 128 or later). Releases include `quietpage-X.Y.Z-firefox.zip`, which is not signed by Mozilla; the README describes how to install it in Firefox Developer Edition or Nightly, or as a temporary add-on.
+- `pnpm run smoke:firefox`, a browser test of the Firefox build in Firefox Developer Edition or Nightly over WebDriver BiDi: blocking, element hiding, strict blocking, tracking parameters, pause, switches, the picker, temporary removal, a restart and an in-place update.
+- CI builds the Firefox package, checks its budget and reproducibility, and the release workflow publishes it with its checksum and metadata.
+
+### Changed
+
+- The popup says when the browser does not report matched rules (Firefox without the `declarativeNetRequestFeedback` permission) instead of showing an empty list.
+- The weekly list refresh merges its pull request and publishes the patch release itself when every check passed and every list's block rules, element hiding selectors and strict blocking hosts changed by at most 10%; otherwise the pull request is left open (see `docs/releasing.md`). The release workflow can be started on `main` with `publish` on to release the version in `package.json`.
+
 ## [0.5.1] - 2026-12-10
 
 ### Fixed
@@ -115,7 +128,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...v0.4.0

@@ -201,6 +201,18 @@ Clicking the toolbar icon opens the popup. It pauses or resumes the exact origin
 
 Because the background worker applies the settings on install, update and browser start, the pause rules and site scripts are correct after an update or restart even if the popup is never opened. If the script update fails, the previous settings are applied again.
 
+## Firefox
+
+`node build.mjs --target firefox` builds the same files into `dist-firefox/`; only the manifest differs (`firefoxManifest()` in `build.mjs`):
+
+- the background modules run as an event page, `background: { scripts: ['background.js'], type: 'module' }`, because Firefox does not run extension service workers;
+- `browser_specific_settings.gecko` holds the add-on ID, the minimum version (128, the first with content scripts registered in the page's main world, which the MSN rule uses) and `data_collection_permissions: { required: ['none'] }`;
+- there is no `minimum_chrome_version`.
+
+The permissions are the same. The budget check recognises a Firefox manifest by `browser_specific_settings` and requires these keys and that background shape. Apart from one feature check in the popup, no code is specific to Firefox: it supports the `chrome` namespace with promises and every API the extension uses (static, dynamic and session DNR rules with redirects, `queryTransform` and `regexSubstitution`, registered content scripts, `scripting.insertCSS` as a user stylesheet, `storage`). The exceptions are `declarativeNetRequest.getMatchedRules`, which Firefox offers only with the `declarativeNetRequestFeedback` permission (shown as "Read your browsing history"), and `setExtensionActionOptions`, which it does not have; the popup says that matched rules are not reported, and the badge count is not shown.
+
+Firefox stops the event page when it is idle and starts it again for the next event, as Chrome does with the service worker, and the settings are applied on install, update and browser start in the same way.
+
 ## Packaging
 
 `scripts/package-candidate.mjs` builds into a temporary directory and checks the budget. It then writes a ZIP with `scripts/zip.mjs`:
@@ -209,4 +221,4 @@ Because the background worker applies the settings on install, update and browse
 - Unix mode 0644;
 - DEFLATE level 9.
 
-It reads the ZIP back to verify it before replacing any previous package. `scripts/check-reproducible.mjs` builds twice from scratch and requires identical bytes. The upstream lists are pinned by commit and per-file SHA-256 in `lists.lock.json`; `scripts/restore-domains.mjs` downloads and verifies them.
+It reads the ZIP back to verify it before replacing any previous package. `--target firefox` packages the Firefox build (`quietpage-X.Y.Z-firefox-<sha>.zip` by default). `scripts/check-reproducible.mjs` builds twice from scratch and requires identical bytes. The upstream lists are pinned by commit and per-file SHA-256 in `lists.lock.json`; `scripts/restore-domains.mjs` downloads and verifies them.

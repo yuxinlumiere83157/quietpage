@@ -467,6 +467,30 @@ export function trackingParamsRules(params) {
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
+/** Builds for Firefox (`--target firefox`). */
+export const FIREFOX_ADDON_ID = '{5ddabe2b-69a5-42a0-93cd-0054a1ef3f50}';
+// Registered content scripts in the page's main world need Firefox 128.
+export const FIREFOX_MIN_VERSION = '128.0';
+
+/**
+ * The Firefox manifest for a Chrome manifest: Firefox runs the background modules as an event
+ * page (background.scripts) instead of a service worker, and needs an add-on ID. The extension
+ * collects no data, which add-ons signed by addons.mozilla.org must declare.
+ */
+export function firefoxManifest(manifest) {
+  const { minimum_chrome_version, ...rest } = manifest;
+  const result = { ...rest };
+  if (result.background) result.background = { scripts: ['background.js'], type: 'module' };
+  result.browser_specific_settings = {
+    gecko: {
+      id: FIREFOX_ADDON_ID,
+      strict_min_version: FIREFOX_MIN_VERSION,
+      data_collection_permissions: { required: ['none'] },
+    },
+  };
+  return result;
+}
+
 const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js', 'strict.js'];
 /** Element hiding content script, added when a list has element hiding rules. */
 const COSMETIC_CONTENT_SCRIPT = 'cosmetic-content.js';
@@ -515,6 +539,8 @@ async function main() {
   const { values } = parseArgs({
     options: {
       mode: { type: 'string' },
+      // chrome (default) or firefox: see firefoxManifest().
+      target: { type: 'string', default: 'chrome' },
       out: { type: 'string' },
       'rules-dir': { type: 'string' },
       disable: { type: 'string', multiple: true, default: [] },
@@ -533,7 +559,9 @@ async function main() {
   }
   const mode = values.mode ?? (values.disable.includes('demo') ? 'prod' : 'demo');
   const isProd = mode === 'prod';
-  const out = values.out ? resolve(values.out) : resolve(root, isProd ? 'dist' : 'dist-demo');
+  if (values.target !== 'chrome' && values.target !== 'firefox') throw new Error('Unknown target: ' + values.target);
+  const firefox = values.target === 'firefox';
+  const out = values.out ? resolve(values.out) : resolve(root, (isProd ? 'dist' : 'dist-demo') + (firefox ? '-firefox' : ''));
   const rulesDir = values['rules-dir'] ? resolve(values['rules-dir']) : resolve(root, 'rules');
   await mkdir(out, { recursive: true });
 
@@ -865,7 +893,7 @@ async function main() {
     await mkdir(dirname(resolve(out, name)), { recursive: true });
     await writeFile(resolve(out, name), body);
   }
-  await writeFile(resolve(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  await writeFile(resolve(out, 'manifest.json'), JSON.stringify(firefox ? firefoxManifest(manifest) : manifest, null, 2));
   await pruneStaleBuildFiles(out, keepNames);
   console.log('Built', out);
 }

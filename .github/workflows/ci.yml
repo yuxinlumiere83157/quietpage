@@ -55,3 +55,9 @@ jobs:
 
       - name: Reproducible packaging (two independent builds must be byte-identical)
         run: node scripts/check-reproducible.mjs
+
+      - name: Firefox build and budget check
+        run: node build.mjs --mode prod --target firefox --lists lists.lock.json && node scripts/check-budget.mjs dist-firefox
+
+      - name: Reproducible Firefox packaging
+        run: node scripts/check-reproducible.mjs --target firefox

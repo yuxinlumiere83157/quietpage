@@ -37,8 +37,11 @@ export const HOSTS_RULESET = 'fixture_hosts';
 const DOC_LIST = 'Document rule fixture';
 const HOSTS_LIST = 'Strict host list fixture';
 
-/** A production build from the fixture lists; checks the budget and the compile reports. */
-export async function buildStrictExtension(work) {
+/**
+ * A production build from the fixture lists; checks the budget and the compile reports.
+ * `target` is passed to build.mjs (chrome or firefox).
+ */
+export async function buildStrictExtension(work, {target = 'chrome'} = {}) {
   await writeFile(join(work, 'domains.txt'), BLOCKED_HOSTS[0] + '\n');
   await copyFile(join(fixtureDir, 'list.txt'), join(work, 'fixture.txt'));
   await copyFile(join(fixtureDir, 'hosts.txt'), join(work, 'hosts.txt'));
@@ -54,7 +57,7 @@ export async function buildStrictExtension(work) {
   const distDir = join(work, 'dist');
   const reports = join(work, 'reports');
   await exec(process.execPath,
-    ['build.mjs', '--mode', 'prod', '--lists', join(work, 'lists.lock.json'), '--out', distDir, '--report-dir', reports],
+    ['build.mjs', '--mode', 'prod', '--target', target, '--lists', join(work, 'lists.lock.json'), '--out', distDir, '--report-dir', reports],
     {cwd: repoRoot});
   const budget = await checkBudget(distDir, {sites: await loadEnabledSites(join(repoRoot, 'rules'))});
   assert.deepEqual(budget.errors, [], 'fixture build passes the budget check');

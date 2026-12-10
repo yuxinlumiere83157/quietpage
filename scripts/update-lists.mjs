@@ -10,8 +10,9 @@
 //
 // Usage: node scripts/update-lists.mjs [--summary-file <path>] [--date YYYY-MM-DD]
 // The changelog date defaults to today in Pacific/Auckland.
-// When GITHUB_OUTPUT is set, writes `changed` (true/false), `version` and `total` (rules in
-// all lists) to it.
+// When GITHUB_OUTPUT is set, writes `changed` (true/false), `version`, `total` (rules in all
+// lists) and `within_limit` (true when every count checked by ruleCountChanges changed by at
+// most 10%) to it.
 // Exit codes: 0 updated or already current, 1 error.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -233,6 +234,52 @@ export function formatSummary({ oldLock, newLock, changed, before, after, except
   return lines.join('\n');
 }
 
+/** The largest relative change of a list's counts for which a refresh is merged automatically. */
+export const AUTO_MERGE_LIMIT = 0.1;
+
+/**
+ * Per-list counts that a refresh may change: block rules, element hiding selectors (generic and
+ * site-specific) and strict blocking hosts. Returns one entry per list and count that is not zero
+ * in both builds, with `within` true when it changed by at most `limit` of its old value. A count
+ * that was zero before and is not now is outside the limit.
+ */
+export function ruleCountChanges(before, after, limit = AUTO_MERGE_LIMIT) {
+  const kinds = [
+    ['block rules', list => list.counts?.total ?? 0],
+    ['element hiding selectors', list => (list.cosmetic?.genericSelectors ?? 0) + (list.cosmetic?.siteSelectors ?? 0)],
+    ['strict blocking hosts', list => list.strict?.hosts ?? 0],
+  ];
+  const ids = [...new Set([...before.lists, ...after.lists].map(list => list.id))];
+  const changes = [];
+  for (const id of ids) {
+    const old = before.lists.find(list => list.id === id);
+    const current = after.lists.find(list => list.id === id);
+    for (const [kind, count] of kinds) {
+      const b = old ? count(old) : 0;
+      const a = current ? count(current) : 0;
+      if (b === 0 && a === 0) continue;
+      const ratio = b === 0 ? Infinity : (a - b) / b;
+      changes.push({ list: (current ?? old).name, kind, before: b, after: a, ratio, within: Math.abs(ratio) <= limit + 1e-9 });
+    }
+  }
+  return changes;
+}
+
+/** Markdown section on whether the refresh stays within the limit for an automatic merge. */
+export function formatLimitCheck(changes, limit = AUTO_MERGE_LIMIT) {
+  const pct = ratio => (ratio === Infinity ? 'new' : `${ratio > 0 ? '+' : ''}${(ratio * 100).toFixed(1)}%`);
+  const outside = changes.filter(change => !change.within);
+  const lines = ['### Automatic merge', ''];
+  if (outside.length === 0) {
+    lines.push(`Every count changed by at most ${limit * 100}%.`);
+  } else {
+    lines.push(`Outside the ${limit * 100}% limit, so the pull request is left for review:`, '');
+    for (const c of outside) lines.push(`- ${c.list}, ${c.kind}: ${fmt(c.before)} → ${fmt(c.after)} (${pct(c.ratio)})`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
 function run(command, args) {
   execFileSync(command, args, { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
 }
@@ -315,9 +362,12 @@ async function main() {
     oldVersion,
     newVersion,
   });
-  console.log(summary);
-  if (values['summary-file']) await writeFile(values['summary-file'], summary);
-  await output(`changed=true\nversion=${newVersion}\ntotal=${fmt(totalRules(after.lists))}\n`);
+  const changes = ruleCountChanges(before, after);
+  const withinLimit = changes.every(change => change.within);
+  const report = `${summary}\n${formatLimitCheck(changes)}`;
+  console.log(report);
+  if (values['summary-file']) await writeFile(values['summary-file'], report);
+  await output(`changed=true\nversion=${newVersion}\ntotal=${fmt(totalRules(after.lists))}\nwithin_limit=${withinLimit}\n`);
 }
 
 async function isEntrypoint(url) {
