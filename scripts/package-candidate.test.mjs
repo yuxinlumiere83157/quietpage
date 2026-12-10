@@ -151,6 +151,7 @@ describe('package-candidate CLI', () => {
       'runtime/settings.js',
       'runtime/custom-rules.js',
       'runtime/lists.js',
+      'runtime/strict.js',
       'runtime/i18n.js',
       'runtime/cleaners/json-cleaner.js',
       'runtime/cleaners/shadow-card-filter.js',
@@ -228,6 +229,7 @@ describe('package-candidate CLI', () => {
         'popup.js',
         'selector.js',
         'settings.js',
+        'strict.js',
         'trademe.css',
       ],
     );

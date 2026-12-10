@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { checkBudget, cosmeticDataErrors, isHideSelector } from './check-budget.mjs';
+import { STRICT_WEB_ACCESSIBLE_RESOURCES, checkBudget, cosmeticDataErrors, isHideSelector } from './check-budget.mjs';
 
 const execFileAsync = promisify(execFile);
 const scriptPath = fileURLToPath(new URL('./check-budget.mjs', import.meta.url));
@@ -45,6 +45,7 @@ const runtimeFiles = {
   'selector.js': 'export {};',
   'lists.js': 'export const LISTS = [];',
   'cosmetic.js': 'export {};',
+  'strict.js': 'export {};',
 };
 /** Popup, options page and translations. */
 const uiFiles = {
@@ -311,10 +312,10 @@ describe('checkBudget', () => {
         const result = await checkBudget(dir, { sites: multiSites });
         assert.equal(result.ok, true);
         assert.deepEqual(result.errors, []);
-        assert.equal(result.metrics.files, 21);
+        assert.equal(result.metrics.files, 22);
         assert.equal(result.metrics.rules, 4);
         assert.equal(result.metrics.requestDomains, 5);
-        assert.equal(result.metrics.jsFiles, 11);
+        assert.equal(result.metrics.jsFiles, 12);
         assert.equal(result.metrics.cssFiles, 2);
         assert.equal(result.metrics.backgroundEntries, 1);
 
@@ -429,6 +430,7 @@ describe('checkBudget', () => {
         'selector.js': 'h'.repeat(32768),
         'lists.js': 'g'.repeat(4096),
         'cosmetic.js': '',
+        'strict.js': '',
         'alpha.js': 'c'.repeat(16384),
         'alpha.css': 'd'.repeat(16384),
       },
@@ -548,8 +550,8 @@ describe('checkBudget', () => {
             '--rules-dir',
             rulesDir,
           ]);
-          assert.match(stdout, /files: 13/);
-          assert.match(stdout, /js: 8, css: 2, background: 1/);
+          assert.match(stdout, /files: 14/);
+          assert.match(stdout, /js: 9, css: 2, background: 1/);
 
           // Disabling news makes news.js / news host_permission unexpected -> fails
           await assert.rejects(
@@ -728,6 +730,55 @@ describe('checkBudget', () => {
       assert.deepEqual(withSites({ 'shop.*': { hide: ['.ad'] }, 'read.shop.*': { hide: ['.ad'] } }), []);
       assert.deepEqual(withSites({ '*.shop.test': { hide: ['.ad'] } }), ['invalid site entry: *.shop.test']);
       assert.deepEqual(cosmeticDataErrors({ ...cosmeticData, elemHide: ['shop.*'] }), ['elemHide must be a host array']);
+    });
+  });
+
+  describe('strict blocking', () => {
+    const strictManifest = {
+      ...baseManifest,
+      ...uiManifest,
+      permissions: ['declarativeNetRequest', 'activeTab', 'storage', 'scripting'],
+      host_permissions: ['<all_urls>'],
+      web_accessible_resources: STRICT_WEB_ACCESSIBLE_RESOURCES,
+    };
+    const strictFiles = {
+      'anti_ad.json': baseRules,
+      ...runtimeFiles,
+      ...uiFiles,
+      'blocked.html': '<script type="module" src="blocked.js"></script>',
+      'blocked.js': '// warning page',
+      'strict/anti_ad.json': { hosts: ['bad.example'], excluded: ['ok.bad.example'] },
+    };
+
+    it('allows the warning page, its data and <all_urls>', async () => {
+      await withTempDist({ ...strictFiles, 'manifest.json': strictManifest }, async (dir) => {
+        assert.deepEqual((await checkBudget(dir, {})).errors, []);
+      });
+    });
+
+    it('checks the warning page, the data files and web_accessible_resources', async () => {
+      const cases = [
+        [{ 'strict/anti_ad.json': { hosts: [], excluded: [] } }, 'at least one host'],
+        [{ 'strict/anti_ad.json': { hosts: ['Bad host'], excluded: [] } }, 'at least one host'],
+        [{ 'strict/anti_ad.json': '{' }, 'Invalid strict blocking JSON'],
+        [{ 'blocked.js': 'x'.repeat(8193) }, 'Warning page exceeds 8 KiB'],
+        [{ 'manifest.json': { ...strictManifest, web_accessible_resources: [{ resources: ['*'], matches: ['<all_urls>'] }] } }, 'web_accessible_resources'],
+      ];
+      for (const [change, message] of cases) {
+        await withTempDist({ ...strictFiles, 'manifest.json': strictManifest, ...change }, async (dir) => {
+          const result = await checkBudget(dir, {});
+          assert.equal(result.ok, false, message);
+          assert.ok(result.errors.some((e) => e.includes(message)), `${message}: ${result.errors.join('; ')}`);
+        });
+      }
+      const { 'blocked.html': _, ...withoutPage } = strictFiles;
+      await withTempDist({ ...withoutPage, 'manifest.json': strictManifest }, async (dir) => {
+        assert.ok((await checkBudget(dir, {})).errors.includes('Missing warning page file: blocked.html'));
+      });
+      const { 'strict/anti_ad.json': __, ...withoutData } = strictFiles;
+      await withTempDist({ ...withoutData, 'manifest.json': strictManifest }, async (dir) => {
+        assert.ok((await checkBudget(dir, {})).errors.some((e) => e.includes('Warning page without strict blocking data') || e.includes('web_accessible_resources')));
+      });
     });
   });
 });

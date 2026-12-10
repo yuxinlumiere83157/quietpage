@@ -469,7 +469,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）和已暂停的站点。导入会全部替换。",
+    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）、已暂停的站点和严格拦截的允许网站。导入会全部替换。",
     "description": "Options help"
   },
   "exportSettings": {
@@ -505,5 +505,53 @@
         "content": "$1"
       }
     }
+  },
+  "blockedTitle": {
+    "message": "页面已拦截",
+    "description": "Warning page: title"
+  },
+  "blockedIntro": {
+    "message": "Quietpage 没有打开这个页面，因为它所在的网站在严格拦截名单中。这类名单收录已知的诈骗、恶意软件或欺骗性广告网站。",
+    "description": "Warning page: explanation"
+  },
+  "blockedAddress": {
+    "message": "网址",
+    "description": "Warning page: label of the blocked address"
+  },
+  "blockedList": {
+    "message": "名单",
+    "description": "Warning page: label of the list that blocked the page"
+  },
+  "blockedBack": {
+    "message": "返回",
+    "description": "Warning page button"
+  },
+  "blockedContinue": {
+    "message": "仅这次继续访问",
+    "description": "Warning page button"
+  },
+  "blockedAlways": {
+    "message": "始终允许这个网站",
+    "description": "Warning page button"
+  },
+  "blockedHelp": {
+    "message": "“仅这次继续访问”只在当前标签页放行这个网站，关闭标签页或重启浏览器后失效。“始终允许这个网站”会把它加入设置页的允许网站。",
+    "description": "Warning page help"
+  },
+  "allowedHeading": {
+    "message": "严格拦截的允许网站",
+    "description": "Options heading"
+  },
+  "allowedHelp": {
+    "message": "严格拦截不会拦截这些网站及其子域名。在警告页点“始终允许这个网站”即可添加。",
+    "description": "Options help"
+  },
+  "allowedNone": {
+    "message": "没有允许的网站。",
+    "description": "Options: empty allowed site list"
+  },
+  "removeAllowed": {
+    "message": "移除",
+    "description": "Options button"
   }
 }

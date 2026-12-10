@@ -436,12 +436,15 @@ export function bundleLists(listsTemplate, lists) {
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
-const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
+const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js', 'strict.js'];
 /** Element hiding content script, added when a list has element hiding rules. */
 const COSMETIC_CONTENT_SCRIPT = 'cosmetic-content.js';
 /** Element picker, injected from the popup; added with the element hiding script and the popup. */
 const PICKER_SCRIPT = 'picker.js';
 const COSMETIC_DIR = 'cosmetic';
+/** Strict blocking hosts per list, and the warning page that blocked navigations open. */
+const STRICT_DIR = 'strict';
+const STRICT_FILES = ['blocked.html', 'blocked.js'];
 const UI_FILES = ['popup.html', 'popup.js', 'options.html', 'options.js'];
 
 async function readPackageVersion(root) {
@@ -631,8 +634,9 @@ async function main() {
         enabled: list.defaultEnabled,
         inputs: [resolve(dirname(lockPath), list.output)],
         report: resolve(values['report-dir'] ?? resolve(root, 'target', 'compile-reports'), ruleset + '.json'),
-        // Element hiding needs the background worker, which only production builds have.
-        ...(isProd ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json` } : {}),
+        // Element hiding and strict blocking need the background worker, which only
+        // production builds have.
+        ...(isProd ? { cosmetic: `${COSMETIC_DIR}/${ruleset}.json`, strict: `${STRICT_DIR}/${ruleset}.json` } : {}),
       });
     }
   } else if (values.domains.length > 0) {
@@ -660,6 +664,8 @@ async function main() {
     // Start from an empty data directory, so a list that lost its element hiding rules
     // leaves no stale file behind.
     await rm(resolve(out, COSMETIC_DIR), { recursive: true, force: true });
+    await rm(resolve(out, STRICT_DIR), { recursive: true, force: true });
+    if (compileJobs.some((job) => job.strict)) await mkdir(resolve(out, STRICT_DIR), { recursive: true });
     for (const job of compileJobs) {
       const compilerArgs = [
         'run',
@@ -672,6 +678,7 @@ async function main() {
         '--report',
         job.report,
         ...(job.cosmetic ? ['--cosmetic', resolve(out, job.cosmetic)] : []),
+        ...(job.strict ? ['--strict', resolve(out, job.strict)] : []),
         ...job.inputs,
         resolve(out, job.ruleset + '.json'),
       ];
@@ -688,6 +695,15 @@ async function main() {
         path: job.ruleset + '.json',
       });
       keepNames.add(job.ruleset + '.json');
+      if (job.strict) {
+        // Lists without strict blocking hosts get no data file.
+        if (JSON.parse(await readFile(job.report, 'utf8')).strict.output.hosts > 0) {
+          list.strict = job.strict;
+          keepNames.add(STRICT_DIR);
+        } else {
+          await rm(resolve(out, job.strict));
+        }
+      }
       if (job.cosmetic) {
         // Lists without element hiding rules get no data file.
         const { output } = JSON.parse(await readFile(job.report, 'utf8')).cosmetic;
@@ -702,6 +718,8 @@ async function main() {
   }
   const hasCosmetic = lists.some((list) => list.cosmetic !== undefined);
   if (!hasCosmetic) await rm(resolve(out, COSMETIC_DIR), { recursive: true, force: true });
+  const hasStrict = lists.some((list) => list.strict !== undefined);
+  if (!hasStrict) await rm(resolve(out, STRICT_DIR), { recursive: true, force: true });
 
   if (!manifest.content_scripts.length) delete manifest.content_scripts;
   if (!manifest.declarative_net_request.rule_resources.length) {
@@ -714,7 +732,7 @@ async function main() {
   // the options page and their translations.
   const hasUi = isProd && compileJobs.length > 0;
   const needsRuntime = hasUi || (isProd && dynamicSites.length > 0);
-  const needsScripting = isProd && (dynamicSites.length > 0 || hasCosmetic);
+  const needsScripting = isProd && (dynamicSites.length > 0 || hasCosmetic || hasStrict);
   if (hasUi) manifest.permissions.push('activeTab');
   if (needsRuntime) {
     if (!manifest.permissions.includes('declarativeNetRequest')) {
@@ -731,6 +749,7 @@ async function main() {
       'selector.js': await read('runtime/selector.js'),
       'lists.js': bundleLists(listsTemplate, lists),
       'cosmetic.js': await read('runtime/cosmetic.js'),
+      'strict.js': await read('runtime/strict.js'),
     };
     const swHash = createHash('sha256');
     for (const name of RUNTIME_MODULES) {
@@ -741,9 +760,9 @@ async function main() {
   }
   if (needsScripting) {
     manifest.permissions.push('scripting');
-    // Element hiding runs on every site, so it needs access to all of them; otherwise only
-    // the origins of the site scripts.
-    manifest.host_permissions = hasCosmetic
+    // Element hiding runs on every site and strict blocking redirects navigations to any
+    // site, so both need access to all of them; otherwise only the origins of the site scripts.
+    manifest.host_permissions = hasCosmetic || hasStrict
       ? ['<all_urls>']
       : [...new Set(dynamicSites.map((s) => s.origin + '/*'))].sort();
   }
@@ -760,6 +779,11 @@ async function main() {
       assets.set(name, await readSourceText(resolve(root, name.split('.')[0], name)));
     }
     if (hasCosmetic) assets.set(PICKER_SCRIPT, await readSourceText(resolve(root, 'runtime', PICKER_SCRIPT)));
+    if (hasStrict) {
+      for (const name of STRICT_FILES) assets.set(name, await readSourceText(resolve(root, 'blocked', name)));
+      // Blocked navigations are redirected to the warning page, so pages must be able to load it.
+      manifest.web_accessible_resources = [{ resources: ['blocked.html'], matches: ['<all_urls>'] }];
+    }
     for (const locale of (await readdir(resolve(root, 'locales'))).sort()) {
       const messages = JSON.parse(await readFile(resolve(root, 'locales', locale, 'messages.json'), 'utf8'));
       assets.set(`_locales/${locale}/messages.json`, JSON.stringify(messages, null, 2) + '\n');

@@ -13,8 +13,8 @@ button { font: inherit; padding: 5px 12px; cursor: pointer }
 ul { padding-left: 20px }
 #rule-errors { font-size: 13px }
 h3 { font-size: 15px; margin: 18px 0 6px }
-#paused li, #hiding li { display: flex; gap: 10px; align-items: center; padding: 2px 0 }
-#paused span, #hiding code { overflow-wrap: anywhere }
+#paused li, #hiding li, #allowed li { display: flex; gap: 10px; align-items: center; padding: 2px 0 }
+#paused span, #hiding code, #allowed span { overflow-wrap: anywhere }
 [role=status] { min-height: 1.5em; margin: 6px 0 }
 </style></head><body>
 <h1 data-i18n="optionsTitle"></h1>
@@ -40,6 +40,13 @@ h3 { font-size: 15px; margin: 18px 0 6px }
 <p class="help" data-i18n="pausedHelp"></p>
 <ul id="paused"></ul>
 <p id="paused-status" role="status"></p>
+
+<section id="strict" hidden>
+<h2 data-i18n="allowedHeading"></h2>
+<p class="help" data-i18n="allowedHelp"></p>
+<ul id="allowed"></ul>
+<p id="allowed-status" role="status"></p>
+</section>
 
 <h2 data-i18n="backupHeading"></h2>
 <p class="help" data-i18n="backupHelp"></p>

@@ -469,7 +469,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "The file holds the list switches, custom rules (including element hiding rules) and paused sites. Importing replaces all of them.",
+    "message": "The file holds the list switches, custom rules (including element hiding rules), paused sites and sites allowed through strict blocking. Importing replaces all of them.",
     "description": "Options help"
   },
   "exportSettings": {
@@ -505,5 +505,53 @@
         "content": "$1"
       }
     }
+  },
+  "blockedTitle": {
+    "message": "Page blocked",
+    "description": "Warning page: title"
+  },
+  "blockedIntro": {
+    "message": "Quietpage did not open this page because its site is in a strict blocking list, which lists sites known for scams, malware or deceptive ads.",
+    "description": "Warning page: explanation"
+  },
+  "blockedAddress": {
+    "message": "Address",
+    "description": "Warning page: label of the blocked address"
+  },
+  "blockedList": {
+    "message": "List",
+    "description": "Warning page: label of the list that blocked the page"
+  },
+  "blockedBack": {
+    "message": "Go back",
+    "description": "Warning page button"
+  },
+  "blockedContinue": {
+    "message": "Continue once",
+    "description": "Warning page button"
+  },
+  "blockedAlways": {
+    "message": "Always allow this site",
+    "description": "Warning page button"
+  },
+  "blockedHelp": {
+    "message": "“Continue once” allows the site in this tab until the tab is closed or the browser is restarted. “Always allow this site” adds it to the allowed sites in the settings.",
+    "description": "Warning page help"
+  },
+  "allowedHeading": {
+    "message": "Sites allowed through strict blocking",
+    "description": "Options heading"
+  },
+  "allowedHelp": {
+    "message": "Strict blocking does not stop these sites, or their subdomains. Sites are added with “Always allow this site” on the warning page.",
+    "description": "Options help"
+  },
+  "allowedNone": {
+    "message": "No sites are allowed.",
+    "description": "Options: empty allowed site list"
+  },
+  "removeAllowed": {
+    "message": "Remove",
+    "description": "Options button"
   }
 }

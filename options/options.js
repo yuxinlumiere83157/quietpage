@@ -127,11 +127,37 @@ function renderPaused() {
   $('#paused').replaceChildren(...items);
 }
 
+function renderAllowed() {
+  // Only builds with strict blocking lists show the section.
+  $('#strict').hidden = !LISTS.some(list => list.strict) && settings.allowedSites.length === 0;
+  const items = settings.allowedSites.map(site => {
+    const item = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = site;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.dataset.site = site;
+    remove.textContent = t('removeAllowed');
+    remove.addEventListener('click', () => change('#allowed-status', draft => {
+      draft.allowedSites = draft.allowedSites.filter(allowed => allowed !== site);
+    }));
+    item.append(text, remove);
+    return item;
+  });
+  if (!items.length) {
+    const empty = document.createElement('li');
+    empty.textContent = t('allowedNone');
+    items.push(empty);
+  }
+  $('#allowed').replaceChildren(...items);
+}
+
 function render() {
   renderLists();
   renderCustom();
   renderHiding();
   renderPaused();
+  renderAllowed();
 }
 
 $('#save-rules').addEventListener('click', async () => {

@@ -14,7 +14,6 @@ const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
   'content_scripts',
   'optional_permissions',
   'optional_host_permissions',
-  'web_accessible_resources',
   'devtools_page',
   'options_page',
   'side_panel',
@@ -31,8 +30,14 @@ const COSMETIC_SCRIPT = 'cosmetic-content.js';
 const PICKER_SCRIPT = 'picker.js';
 const PICKER_SCRIPT_MAX_BYTES = 24576;
 const COSMETIC_DATA_RE = /^cosmetic\/([a-z][a-z0-9_]*)\.json$/;
+const STRICT_DATA_RE = /^strict\/([a-z][a-z0-9_]*)\.json$/;
+const STRICT_DATA_MAX_BYTES = 1024 * 1024;
+const WARNING_PAGE_FILES = ['blocked.html', 'blocked.js'];
+const WARNING_PAGE_MAX_BYTES = 8192;
+/** The only web accessible resource: the warning page that blocked navigations open. */
+export const STRICT_WEB_ACCESSIBLE_RESOURCES = Object.freeze([{ resources: ['blocked.html'], matches: ['<all_urls>'] }]);
 /** Modules of the background worker; the popup and the options page import them too. */
-export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
+export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js', 'strict.js'];
 const POPUP_FILES = ['popup.html', 'popup.js'];
 const OPTIONS_FILES = ['options.html', 'options.js'];
 const UI_SHARED_FILES = ['i18n.js'];
@@ -188,7 +193,10 @@ export async function checkBudget(distDir, options = {}) {
   // Element hiding: per-list data files and the content script that asks for them.
   const cosmeticDataFiles = actualFiles.filter((file) => COSMETIC_DATA_RE.test(file.relPath));
   const hasCosmetic = cosmeticDataFiles.length > 0 || fileMap.has(COSMETIC_SCRIPT);
-  const hasScriptedSites = scriptedSites.length > 0 || hasCosmetic;
+  // Strict blocking: per-list host files and the warning page.
+  const strictDataFiles = actualFiles.filter((file) => STRICT_DATA_RE.test(file.relPath));
+  const hasStrict = strictDataFiles.length > 0 || WARNING_PAGE_FILES.some((path) => fileMap.has(path));
+  const hasScriptedSites = scriptedSites.length > 0 || hasCosmetic || hasStrict;
 
   let jsFiles = 0;
   let cssFiles = 0;
@@ -310,10 +318,10 @@ export async function checkBudget(distDir, options = {}) {
     }
   } else if (!Array.isArray(rawHostPerms) || rawHostPerms.some((pattern) => typeof pattern !== 'string')) {
     errors.push('manifest.host_permissions must be an array of match patterns');
-  } else if (hasCosmetic) {
-    // Element hiding: exactly <all_urls>, which also covers the site script origins.
+  } else if (hasCosmetic || hasStrict) {
+    // Element hiding and strict blocking: exactly <all_urls>, which also covers the site script origins.
     if (rawHostPerms.join('\n') !== COSMETIC_HOST_PERMISSIONS.join('\n')) {
-      errors.push(`Element hiding requires host_permissions to be exactly ${JSON.stringify(COSMETIC_HOST_PERMISSIONS)}, got ${JSON.stringify(rawHostPerms)}`);
+      errors.push(`Element hiding and strict blocking require host_permissions to be exactly ${JSON.stringify(COSMETIC_HOST_PERMISSIONS)}, got ${JSON.stringify(rawHostPerms)}`);
     }
   } else {
     // Site scripts only: exactly their origins + '/*', no wildcards.
@@ -359,6 +367,11 @@ export async function checkBudget(distDir, options = {}) {
 
   if (hasCosmetic) {
     await checkCosmetic(fileMap, cosmeticDataFiles, manifest, expectedFiles, expectedJsFiles, errors);
+  }
+  if (hasStrict) {
+    await checkStrict(fileMap, strictDataFiles, manifest, expectedFiles, expectedJsFiles, errors);
+  } else if (manifest.web_accessible_resources !== undefined) {
+    errors.push('manifest.web_accessible_resources is only allowed for the strict blocking warning page');
   }
 
   const optionsUi = manifest.options_ui;
@@ -572,6 +585,38 @@ export function cosmeticDataErrors(data) {
 }
 
 /** Element hiding: the content script, one data file per declared list ruleset, and budgets. */
+/** Strict blocking: host files of the expected shape, the warning page, and its manifest entry. */
+async function checkStrict(fileMap, dataFiles, manifest, expectedFiles, expectedJsFiles, errors) {
+  for (const path of WARNING_PAGE_FILES) {
+    expectedFiles.add(path);
+    if (path.endsWith('.js')) expectedJsFiles.add(path);
+    if (!fileMap.has(path)) errors.push(`Missing warning page file: ${path}`);
+  }
+  const pageBytes = WARNING_PAGE_FILES.reduce((sum, path) => sum + (fileMap.get(path)?.size || 0), 0);
+  if (pageBytes > WARNING_PAGE_MAX_BYTES) errors.push(`Warning page exceeds 8 KiB budget: ${pageBytes} bytes`);
+  if (JSON.stringify(manifest.web_accessible_resources) !== JSON.stringify(STRICT_WEB_ACCESSIBLE_RESOURCES)) {
+    errors.push(`Strict blocking requires web_accessible_resources to be exactly ${JSON.stringify(STRICT_WEB_ACCESSIBLE_RESOURCES)}`);
+  }
+  if (dataFiles.length === 0) errors.push('Warning page without strict blocking data');
+  let dataBytes = 0;
+  for (const file of dataFiles) {
+    expectedFiles.add(file.relPath);
+    dataBytes += file.size;
+    let data;
+    try {
+      data = JSON.parse(await readFile(file.fullPath, 'utf8'));
+    } catch (err) {
+      errors.push(`Invalid strict blocking JSON in ${file.relPath}: ${err.message}`);
+      continue;
+    }
+    const hostList = (value) => Array.isArray(value) && value.every((host) => typeof host === 'string' && /^[a-z0-9.-]+$/.test(host));
+    if (!data || Object.keys(data).sort().join() !== 'excluded,hosts' || !hostList(data.hosts) || !hostList(data.excluded) || data.hosts.length === 0) {
+      errors.push(`${file.relPath}: expected { hosts, excluded } with at least one host`);
+    }
+  }
+  if (dataBytes > STRICT_DATA_MAX_BYTES) errors.push(`Strict blocking data exceeds 1 MiB budget: ${dataBytes} bytes`);
+}
+
 async function checkCosmetic(fileMap, dataFiles, manifest, expectedFiles, expectedJsFiles, errors) {
   expectedFiles.add(COSMETIC_SCRIPT);
   expectedJsFiles.add(COSMETIC_SCRIPT);

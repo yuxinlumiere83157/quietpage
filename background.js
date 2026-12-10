@@ -1,5 +1,6 @@
 import { MESSAGE_TYPE, PICKER_SAVE_TYPE, forgetSettings, handleCosmeticMessage, handlePickerSave } from './cosmetic.js';
 import { SETTINGS_KEY, reconcile } from './settings.js';
+import { forgetTab } from './strict.js';
 
 // Applies the stored settings: enabled list rulesets, pause and custom rules, and site
 // script registrations. Chrome resets enabled rulesets to the manifest defaults on every
@@ -35,6 +36,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   return false;
+});
+// "Continue once" on the warning page allows a site in one tab; the rule goes with the tab.
+chrome.tabs.onRemoved.addListener(tabId => {
+  forgetTab(tabId).catch(error => console.error('Could not remove the rules of a closed tab', error));
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && SETTINGS_KEY in changes) forgetSettings();

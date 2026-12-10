@@ -2,7 +2,8 @@
 //
 // The stored settings are the source of truth. applySettings() derives from them:
 // - which list rulesets are enabled (declarativeNetRequest.updateEnabledRulesets);
-// - all dynamic rules: one allowAllRequests rule per paused origin, then the custom rules;
+// - all dynamic rules: one allowAllRequests rule per paused origin, then the custom rules,
+//   then one strict blocking rule per enabled list with strict blocking hosts (strict.js);
 // - the content script registrations (pause-sync.js): site scripts, and the element hiding
 //   script while a list with element hiding rules is on or there are custom hiding rules.
 // Chrome resets enabled rulesets to the manifest defaults when the extension is updated,
@@ -10,6 +11,7 @@
 import { LISTS } from './lists.js';
 import { extractPausedOrigin, syncSiteScripts } from './pause-sync.js';
 import { compileCustomRules } from './custom-rules.js';
+import { MAX_ALLOWED_SITES, WARNING_PAGE, isValidSite, loadStrictEntries, strictRules } from './strict.js';
 
 export const SETTINGS_KEY = 'settings';
 export const SETTINGS_VERSION = 1;
@@ -46,7 +48,19 @@ export function defaultSettings(lists = LISTS) {
     lists: Object.fromEntries(lists.map(list => [list.ruleset, list.defaultEnabled])),
     pausedOrigins: [],
     customRules: '',
+    allowedSites: [],
   };
+}
+
+/** Sites that strict blocking always lets through: valid host names, unique and sorted. */
+function sortedSites(values) {
+  const sites = new Set();
+  for (const value of values) {
+    if (!isValidSite(value)) throw new SettingsError(`Not a site: ${value}`);
+    sites.add(value);
+  }
+  if (sites.size > MAX_ALLOWED_SITES) throw new SettingsError(`More than ${MAX_ALLOWED_SITES} allowed sites`);
+  return [...sites].sort();
 }
 
 function sortedOrigins(values) {
@@ -84,11 +98,13 @@ export function normalizeSettings(value, lists = LISTS) {
   }
   if (!Array.isArray(value.pausedOrigins ?? [])) throw new SettingsError('"pausedOrigins" must be an array');
   if (typeof (value.customRules ?? '') !== 'string') throw new SettingsError('"customRules" must be a string');
+  if (!Array.isArray(value.allowedSites ?? [])) throw new SettingsError('"allowedSites" must be an array');
   return {
     version: SETTINGS_VERSION,
     lists: normalizedLists,
     pausedOrigins: sortedOrigins(value.pausedOrigins ?? []),
     customRules: value.customRules ?? '',
+    allowedSites: sortedSites(value.allowedSites ?? []),
   };
 }
 
@@ -105,12 +121,15 @@ export function migrateSettings(stored, dynamicRules, lists = LISTS) {
   return normalizeSettings(stored, lists);
 }
 
-/** Dynamic rules for the settings: pause rules first (ids 1…), then custom rules. */
-export function dynamicRulesFor(settings) {
+/**
+ * Dynamic rules for the settings: pause rules first (ids 1…), then custom rules, then the
+ * strict blocking rules for `strictEntries` (the loaded hosts of the enabled strict lists).
+ */
+export function dynamicRulesFor(settings, strictEntries = [], warningPage = WARNING_PAGE) {
   const pause = settings.pausedOrigins.map((origin, i) => pauseRule(i + 1, origin));
   const custom = compileCustomRules(settings.customRules).rules
     .map((rule, i) => ({ id: CUSTOM_RULE_FIRST_ID + i, ...rule }));
-  return [...pause, ...custom];
+  return [...pause, ...custom, ...strictRules(strictEntries, settings.allowedSites, warningPage)];
 }
 
 export function exportSettings(settings, extensionVersion) {
@@ -154,7 +173,8 @@ export async function applySettings(settings, api = chrome) {
   }
 
   const existing = await dnr.getDynamicRules();
-  const desired = dynamicRulesFor(settings);
+  const strictEntries = await loadStrictEntries(LISTS, settings, api);
+  const desired = dynamicRulesFor(settings, strictEntries, strictEntries.length ? api.runtime.getURL(WARNING_PAGE) : WARNING_PAGE);
   const same = existing.length === desired.length &&
     existing.every((rule, i) => canonical(rule) === canonical(desired[i]));
   if (!same) {
