@@ -11,7 +11,10 @@
 // - a paused site gets none of the above, and switched-off lists and the tracking parameter
 //   switch take effect;
 // - after a browser restart (the extension is installed permanently, which needs an unsigned
-//   add-on to be allowed: Firefox Developer Edition or Nightly) the settings still apply.
+//   add-on to be allowed: Firefox Developer Edition or Nightly) the settings still apply;
+// - temporary removal and the element picker, started the way the popup starts them, with real
+//   mouse and keyboard input; the picked rule applies at once and after a reload;
+// - a newer version installed over it keeps the settings, the pause and the picked rule.
 //
 // Usage: node tests/firefox/smoke.mjs   (FIREFOX_BINARY: path to the firefox executable)
 import assert from 'node:assert/strict';
@@ -328,6 +331,29 @@ async function run() {
     await c.go(restarted, 'http://site.test/page');
     await c.waitFor('the picked rule after a reload', contentHidden);
     console.log('PASS element picker: saved rule applies at once and after a reload');
+
+    // An update installed over the current version keeps the settings.
+    assert.ok(await c.evaluate(options, update("draft.pausedOrigins = ['http://site.test'];")));
+    const manifestPath = join(distDir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.version += '.1';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+    const updateXpi = join(work, 'quietpage-update.xpi');
+    await zipDirectory(distDir, updateXpi);
+    await ff.send('webExtension.install', {extensionData: {type: 'archivePath', path: updateXpi}, 'moz:permanent': true});
+    options = await c.waitFor('the updated extension', async () => {
+      const context = await c.openExtensionPage('options.html');
+      return (await c.evaluate(context, 'chrome.runtime.getManifest().version')) === manifest.version && context;
+    });
+    const kept = await c.evaluate(options, settingsOf);
+    assert.deepEqual([kept.pausedOrigins, kept.allowedSites], [['http://site.test'], ['malware.test']]);
+    assert.ok(kept.customRules.includes('site.test###content'));
+    await checkPage(restarted, {paused: true});
+    await warning(restarted, 'http://phish.test/', 'fixture_hosts', HOSTS_LIST);
+    assert.ok(await c.evaluate(options, update('draft.pausedOrigins = [];')));
+    await c.go(restarted, 'http://site.test/page');
+    await c.waitFor('the picked rule after the update', contentHidden);
+    console.log('PASS update in place: settings, pause, strict blocking and the picked rule kept');
     console.log('Firefox smoke passed');
   } catch (error) {
     if (ff) console.error(ff.log().split('\n').filter(line => /quietpage|moz-extension|JavaScript error/i.test(line)).slice(-20).join('\n'));
