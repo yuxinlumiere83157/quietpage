@@ -56,13 +56,52 @@ function renderLists() {
 }
 
 function renderRuleErrors(text) {
-  const { rules, errors } = compileCustomRules(text);
+  const { rules, hiding, errors } = compileCustomRules(text);
   $('#rule-errors').replaceChildren(...errors.map(error => {
     const item = document.createElement('li');
     item.textContent = t('lineError', error.line, t('ruleError_' + error.code, error.detail), error.text);
     return item;
   }));
-  return { rules, errors };
+  return { rules, hiding, errors };
+}
+
+/** The saved element hiding rules, each with a button that deletes its line. */
+function renderHiding() {
+  const { hiding } = compileCustomRules(settings.customRules);
+  const items = hiding.map(({ text }) => {
+    const item = document.createElement('li');
+    const code = document.createElement('code');
+    code.textContent = text;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = t('removeRule');
+    remove.addEventListener('click', () => change('#hiding-status', draft => {
+      draft.customRules = draft.customRules.split(/\r?\n/).filter(line => line.trim() !== text).join('\n');
+    }));
+    item.append(code, remove);
+    return item;
+  });
+  if (!items.length) {
+    const empty = document.createElement('li');
+    empty.textContent = t('hidingNone');
+    items.push(empty);
+  }
+  $('#hiding').replaceChildren(...items);
+}
+
+/** Shows stored custom rules in the box, unless it holds edits that are not saved yet. */
+let shownRules = '';
+function renderCustom() {
+  const box = $('#custom');
+  if (box.value === settings.customRules) {
+    // In sync, for example right after saving the box.
+  } else if (box.value === shownRules) {
+    box.value = settings.customRules;
+    renderRuleErrors(settings.customRules);
+  } else if (settings.customRules !== shownRules) {
+    show('#rules-status', 'changed', t('rulesChangedElsewhere'));
+  }
+  shownRules = settings.customRules;
 }
 
 function renderPaused() {
@@ -90,14 +129,16 @@ function renderPaused() {
 
 function render() {
   renderLists();
+  renderCustom();
+  renderHiding();
   renderPaused();
 }
 
 $('#save-rules').addEventListener('click', async () => {
   const text = $('#custom').value;
-  const { rules, errors } = renderRuleErrors(text);
+  const { rules, hiding, errors } = renderRuleErrors(text);
   await change('#rules-status', draft => { draft.customRules = text; },
-    t('rulesSaved', rules.length) + (errors.length ? ' ' + t('rulesSkipped') : ''));
+    t('rulesSaved', rules.length + hiding.length) + (errors.length ? ' ' + t('rulesSkipped') : ''));
 });
 
 $('#export').addEventListener('click', async () => {
@@ -122,14 +163,11 @@ $('#import-file').addEventListener('change', async event => {
     show('#backup-status', 'error', t('importFailed', error.message));
     return;
   }
+  $('#custom').value = shownRules;
   await change('#backup-status', () => imported, t('imported'));
-  $('#custom').value = settings.customRules;
-  renderRuleErrors(settings.customRules);
 });
 
 settings = await loadSettings();
-$('#custom').value = settings.customRules;
-renderRuleErrors(settings.customRules);
 render();
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local' || !changes.settings) return;

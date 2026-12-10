@@ -428,6 +428,26 @@
       }
     }
   },
+  "hidingHeading": {
+    "message": "Element hiding rules",
+    "description": "Options heading"
+  },
+  "hidingHelp": {
+    "message": "These rules apply whichever lists are on, and not on paused sites. They include the rules saved with the element picker.",
+    "description": "Options help"
+  },
+  "hidingNone": {
+    "message": "No element hiding rules.",
+    "description": "Options text"
+  },
+  "removeRule": {
+    "message": "Delete",
+    "description": "Options button"
+  },
+  "rulesChangedElsewhere": {
+    "message": "The custom rules were changed elsewhere, for example by the element picker. Saving the box replaces them with its text.",
+    "description": "Options status"
+  },
   "pausedHeading": {
     "message": "Paused sites",
     "description": "Options section heading"

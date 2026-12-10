@@ -428,6 +428,26 @@
       }
     }
   },
+  "hidingHeading": {
+    "message": "元素隐藏规则",
+    "description": "Options heading"
+  },
+  "hidingHelp": {
+    "message": "无论列表开关如何，这些规则都会生效；暂停的网站不应用。用元素拾取器保存的规则也在其中。",
+    "description": "Options help"
+  },
+  "hidingNone": {
+    "message": "没有元素隐藏规则。",
+    "description": "Options text"
+  },
+  "removeRule": {
+    "message": "删除",
+    "description": "Options button"
+  },
+  "rulesChangedElsewhere": {
+    "message": "自定义规则已在其他地方更改（例如元素拾取器）。保存输入框会用其中的文本替换它们。",
+    "description": "Options status"
+  },
   "pausedHeading": {
     "message": "已暂停的站点",
     "description": "Options section heading"

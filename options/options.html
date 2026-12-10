@@ -12,8 +12,9 @@ textarea { box-sizing: border-box; width: 100%; min-height: 220px; font: 13px/1.
 button { font: inherit; padding: 5px 12px; cursor: pointer }
 ul { padding-left: 20px }
 #rule-errors { font-size: 13px }
-#paused li { display: flex; gap: 10px; align-items: center; padding: 2px 0 }
-#paused span { overflow-wrap: anywhere }
+h3 { font-size: 15px; margin: 18px 0 6px }
+#paused li, #hiding li { display: flex; gap: 10px; align-items: center; padding: 2px 0 }
+#paused span, #hiding code { overflow-wrap: anywhere }
 [role=status] { min-height: 1.5em; margin: 6px 0 }
 </style></head><body>
 <h1 data-i18n="optionsTitle"></h1>
@@ -29,6 +30,11 @@ ul { padding-left: 20px }
 <p><button id="save-rules" type="button" data-i18n="saveRules"></button></p>
 <p id="rules-status" role="status"></p>
 <ul id="rule-errors"></ul>
+
+<h3 data-i18n="hidingHeading"></h3>
+<p class="help" data-i18n="hidingHelp"></p>
+<ul id="hiding"></ul>
+<p id="hiding-status" role="status"></p>
 
 <h2 data-i18n="pausedHeading"></h2>
 <p class="help" data-i18n="pausedHelp"></p>
