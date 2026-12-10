@@ -3,8 +3,11 @@ name: Release
 # Publishes a GitHub release with the packaged extension when:
 # - a push to main changes package.json and its version has no vX.Y.Z tag yet: the workflow
 #   creates the tag on that commit after the checks pass, then publishes;
-# - a vX.Y.Z tag is pushed: publishes that tag.
-# Running the workflow manually does everything except tagging and publishing (a dry run).
+# - a vX.Y.Z tag is pushed: publishes that tag;
+# - it is run manually on main with `publish` on (the list refresh workflow does this after it
+#   merges a refresh, because that merge does not start this workflow): the same as a push.
+# Running the workflow manually without `publish` does everything except tagging and
+# publishing (a dry run).
 # See docs/releasing.md.
 on:
   push:
@@ -12,6 +15,11 @@ on:
     paths: [package.json]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Tag and publish a new version on main (off is a dry run)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,10 +43,16 @@ jobs:
       # skip (version on main already tagged) or dry-run (manual run).
       - name: Compare package.json version with existing tags
         id: plan
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
           version=$(node -p "require('./package.json').version")
           tag=""
-          if [ "$GITHUB_EVENT_NAME" != push ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "publish is only allowed on main" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ] && [ "$PUBLISH" != true ]; then
             mode=dry-run
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
             mode=publish

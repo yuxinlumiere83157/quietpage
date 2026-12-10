@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - The popup says when the browser does not report matched rules (Firefox without the `declarativeNetRequestFeedback` permission) instead of showing an empty list.
+- The weekly list refresh merges its pull request and publishes the patch release itself when every check passed and every list's block rules, element hiding selectors and strict blocking hosts changed by at most 10%; otherwise the pull request is left open (see `docs/releasing.md`). The release workflow can be started on `main` with `publish` on to release the version in `package.json`.
 
 ## [0.5.1] - 2026-12-10
 

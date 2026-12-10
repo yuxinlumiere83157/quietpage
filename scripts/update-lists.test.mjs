@@ -5,7 +5,9 @@ import {
   bumpPatch,
   changelogDate,
   changelogEntry,
+  formatLimitCheck,
   formatSummary,
+  ruleCountChanges,
   latestCommit,
   planUpdate,
   replacePhrases,
@@ -230,5 +232,36 @@ describe('update-lists', () => {
     assert.match(summary, /### Strict blocking\n\n\| List \| Hosts \|\n\|---\|---\|\n\| One \| 5 \|\n\| Hosts \| 100 → 120 \(\+20\) \|\n/);
     assert.match(summary, /\| hosts\.txt \| 100 \| 120 \| 0 \| 0 \|/);
     assert.deepEqual(scopedExceptionStatus([{ name: 'Hosts', rules: null }], [{ initiatorDomain: 'a.test', requestDomain: 'b.test' }])[0].list, null);
+  });
+
+  it('checks each count of each list against the automatic merge limit', () => {
+    const list = (id, total, generic, site, hosts) => ({
+      id, name: id.toUpperCase(),
+      counts: total === null ? null : { total },
+      cosmetic: generic === null ? null : { genericSelectors: generic, siteSelectors: site, sites: 1 },
+      strict: hosts === null ? null : { hosts },
+    });
+    const before = { lists: [list('a', 1000, 100, 100, null), list('b', null, null, null, 2000), list('c', 50, null, null, 0)] };
+    const within = { lists: [list('a', 1100, 90, 90, null), list('b', null, null, null, 1801), list('c', 50, null, null, 0)] };
+    const changes = ruleCountChanges(before, within);
+    assert.deepEqual(changes.map(c => [c.list, c.kind, c.before, c.after, c.within]), [
+      ['A', 'block rules', 1000, 1100, true],
+      ['A', 'element hiding selectors', 200, 180, true],
+      ['B', 'strict blocking hosts', 2000, 1801, true],
+      ['C', 'block rules', 50, 50, true],
+    ]);
+    assert.match(formatLimitCheck(changes), /^### Automatic merge\n\nEvery count changed by at most 10%\.\n$/);
+
+    const outside = { lists: [list('a', 1101, 100, 100, null), list('b', null, null, null, 1799), list('c', 50, null, null, 3)] };
+    const bad = ruleCountChanges(before, outside).filter(c => !c.within);
+    assert.deepEqual(bad.map(c => [c.list, c.kind]), [['A', 'block rules'], ['B', 'strict blocking hosts'], ['C', 'strict blocking hosts']]);
+    const text = formatLimitCheck(ruleCountChanges(before, outside));
+    assert.match(text, /- A, block rules: 1,000 → 1,101 \(\+10\.1%\)/);
+    assert.match(text, /- B, strict blocking hosts: 2,000 → 1,799 \(-10\.1%\)/);
+    assert.match(text, /- C, strict blocking hosts: 0 → 3 \(new\)/);
+
+    // A list that disappears or appears is outside the limit.
+    assert.equal(ruleCountChanges({ lists: [list('a', 10, null, null, null)] }, { lists: [] })[0].within, false);
+    assert.equal(ruleCountChanges({ lists: [] }, { lists: [list('a', 10, null, null, null)] })[0].within, false);
   });
 });
