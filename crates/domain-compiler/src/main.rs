@@ -1,8 +1,8 @@
 //! Command-line entry point: argument parsing and file I/O only.
 
 use domain_compiler::{
-    CompileError, SourceText, StrictReport, compile_cosmetic, compile_strict, compile_with_report,
-    parse_scoped_exceptions,
+    CompileError, ParamsReport, SourceText, StrictReport, compile_cosmetic, compile_params,
+    compile_strict, compile_with_report, parse_scoped_exceptions,
 };
 use serde::Serialize;
 use std::{
@@ -12,8 +12,8 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "usage: domain-compiler [--exceptions PATH] [--report PATH] [--cosmetic PATH] [--strict PATH] INPUT [INPUT...] OUTPUT
-       domain-compiler --no-network [--hosts] --strict PATH [--report PATH] INPUT [INPUT...]";
+const USAGE: &str = "usage: domain-compiler [--exceptions PATH] [--report PATH] [--cosmetic PATH] [--strict PATH] [--params PATH] INPUT [INPUT...] OUTPUT
+       domain-compiler --no-network [--hosts] [--strict PATH] [--params PATH] [--report PATH] INPUT [INPUT...]";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
@@ -21,6 +21,7 @@ struct Args {
     report: Option<PathBuf>,
     cosmetic: Option<PathBuf>,
     strict: Option<PathBuf>,
+    params: Option<PathBuf>,
     /// Every host of a non-ABP input is a strict blocking host.
     hosts: bool,
     inputs: Vec<PathBuf>,
@@ -33,6 +34,8 @@ struct Args {
 struct NavigationReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     strict: Option<StrictReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    params: Option<ParamsReport>,
 }
 
 /// Stores the value following `flag` into `slot`, rejecting a missing value or a repeat.
@@ -55,6 +58,7 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
     let mut report = None;
     let mut cosmetic = None;
     let mut strict = None;
+    let mut params = None;
     let mut hosts = false;
     let mut no_network = false;
     let mut positional = Vec::new();
@@ -67,6 +71,8 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
             take_path("--cosmetic", &mut cosmetic, &mut raw)?;
         } else if arg == "--strict" {
             take_path("--strict", &mut strict, &mut raw)?;
+        } else if arg == "--params" {
+            take_path("--params", &mut params, &mut raw)?;
         } else if arg == "--hosts" {
             hosts = true;
         } else if arg == "--no-network" {
@@ -78,7 +84,7 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
     let usage = || CompileError::Usage(USAGE.to_owned());
     let output = if no_network {
         // Only the navigation data: no static ruleset, nothing that belongs to one.
-        if strict.is_none() || cosmetic.is_some() || exceptions.is_some() {
+        if (strict.is_none() && params.is_none()) || cosmetic.is_some() || exceptions.is_some() {
             return Err(usage());
         }
         None
@@ -96,6 +102,7 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
         report,
         cosmetic,
         strict,
+        params,
         hosts,
         inputs: positional,
         output,
@@ -174,11 +181,23 @@ fn run() -> Result<(), CompileError> {
         );
     }
     let strict_report = strict.map(|(_, strict)| strict.report);
+    let params_report = match &args.params {
+        Some(path) => {
+            let params = compile_params(&sources);
+            let mut bytes = serde_json::to_vec(&params.params).map_err(serialize)?;
+            bytes.push(b'\n');
+            write_atomically(path, &bytes)?;
+            println!("Compiled {} tracking parameters", params.params.len());
+            Some(params.report)
+        }
+        None => None,
+    };
 
     let Some(output) = &args.output else {
         if let Some(path) = &args.report {
             let report = NavigationReport {
                 strict: strict_report,
+                params: params_report,
             };
             let mut bytes = serde_json::to_vec_pretty(&report).map_err(serialize)?;
             bytes.push(b'\n');
@@ -194,6 +213,7 @@ fn run() -> Result<(), CompileError> {
 
     let mut compiled = compile_with_report(&sources, &exceptions)?;
     compiled.report.strict = strict_report;
+    compiled.report.params = params_report;
     if let Some(path) = &args.cosmetic {
         let cosmetic = compile_cosmetic(&sources);
         let mut bytes = serde_json::to_vec(&cosmetic.rules).map_err(serialize)?;
@@ -259,6 +279,7 @@ mod tests {
                 report: Some("r.json".into()),
                 cosmetic: Some("c.json".into()),
                 strict: None,
+                params: None,
                 hosts: false,
                 inputs: vec!["a.txt".into(), "b.txt".into()],
                 output: Some("out.json".into()),
@@ -276,6 +297,9 @@ mod tests {
         let with_network = args(&["--strict", "s.json", "a.txt", "out.json"]).unwrap();
         assert_eq!(with_network.output, Some("out.json".into()));
         assert!(!with_network.hosts);
+        let params = args(&["--no-network", "--params", "p.json", "a.txt", "b.txt"]).unwrap();
+        assert_eq!(params.params, Some("p.json".into()));
+        assert_eq!(params.inputs.len(), 2);
     }
 
     #[test]
@@ -295,6 +319,7 @@ mod tests {
             ][..],
             &["--no-network", "a.txt"][..],
             &["--no-network", "--strict", "s.json"][..],
+            &["--params", "p1", "--params", "p2", "a.txt", "out.json"][..],
             &[
                 "--no-network",
                 "--strict",

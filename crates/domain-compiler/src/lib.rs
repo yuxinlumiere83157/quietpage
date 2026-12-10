@@ -33,6 +33,7 @@ mod dnr;
 mod domain;
 mod error;
 mod exceptions;
+mod params;
 mod plain;
 mod report;
 mod selector;
@@ -56,6 +57,7 @@ pub use dnr::{
 pub use domain::{Domain, DomainError};
 pub use error::CompileError;
 pub use exceptions::{ScopedException, parse_scoped_exceptions};
+pub use params::{ParamsCompilation, ParamsReport, ParamsSourceReport, compile_params};
 pub use plain::PlainDomainList;
 pub use report::{CompileReport, OutputReport, PathReport, SourceReport, TypedReport};
 pub use skip::{SkipCounts, SkipReason};

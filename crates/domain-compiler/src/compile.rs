@@ -101,6 +101,7 @@ pub fn compile_with_report(
         },
         cosmetic: None,
         strict: None,
+        params: None,
     };
     Ok(Compilation { rules, report })
 }

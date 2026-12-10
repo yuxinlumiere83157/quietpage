@@ -5,6 +5,7 @@
 //! same report bytes.
 
 use crate::cosmetic::CosmeticReport;
+use crate::params::ParamsReport;
 use crate::strict::StrictReport;
 use crate::{
     dnr::{DnrRule, RuleAction},
@@ -130,6 +131,9 @@ pub struct CompileReport {
     /// Strict blocking counters, when the strict blocking hosts were compiled too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strict: Option<StrictReport>,
+    /// Tracking parameter counters, when the `$removeparam` rules were compiled too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<ParamsReport>,
 }
 
 pub(crate) fn count(n: usize) -> u64 {
