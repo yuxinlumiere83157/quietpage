@@ -427,12 +427,43 @@ export function bundlePauseSync(pauseSyncTemplate, sites) {
   return normalizedTemplate.replace('/* SITES */ []', () => JSON.stringify(sites));
 }
 
-export function bundleLists(listsTemplate, lists) {
+export function bundleLists(listsTemplate, lists, trackingParams = null) {
   const normalizedTemplate = normalizeSourceEol(listsTemplate);
   if (!normalizedTemplate.includes('/* LISTS */ []')) {
     throw new Error('Lists template missing /* LISTS */ [] placeholder');
   }
-  return normalizedTemplate.replace('/* LISTS */ []', () => JSON.stringify(lists));
+  if (!normalizedTemplate.includes('/* TRACKING_PARAMS */ null')) {
+    throw new Error('Lists template missing /* TRACKING_PARAMS */ null placeholder');
+  }
+  return normalizedTemplate
+    .replace('/* LISTS */ []', () => JSON.stringify(lists))
+    .replace('/* TRACKING_PARAMS */ null', () => JSON.stringify(trackingParams));
+}
+
+/** Static ruleset that removes tracking parameters from top-level navigations. */
+export const TRACKING_PARAMS_RULESET = 'tracking_params';
+/** The built-in tracking parameter list, compiled together with the $removeparam rules of the lists. */
+const TRACKING_PARAMS_LIST = 'lists/tracking-parameters.txt';
+const PARAM_NAME_RE = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * The rules of the tracking parameter ruleset: two per parameter, for `?name` and `&name`
+ * followed by `=`, `&` or the end of the address (`^`), so that only addresses that contain a
+ * listed parameter are redirected. Each rule removes all listed parameters with
+ * `queryTransform.removeParams`, so one redirect cleans the whole address. Indexed URL filters
+ * are used rather than one regular expression, which would exceed Chrome's memory limit for
+ * regular expressions with this many names. Parameter names are case-sensitive.
+ */
+export function trackingParamsRules(params) {
+  if (params.length === 0 || !params.every((name) => PARAM_NAME_RE.test(name))) {
+    throw new Error('Invalid tracking parameter names');
+  }
+  return params.flatMap((name, i) => ['?', '&'].map((separator, j) => ({
+    id: 2 * i + j + 1,
+    priority: 1,
+    action: { type: 'redirect', redirect: { transform: { queryTransform: { removeParams: params } } } },
+    condition: { urlFilter: `${separator}${name}^`, isUrlFilterCaseSensitive: true, resourceTypes: ['main_frame'] },
+  })));
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
@@ -728,6 +759,32 @@ async function main() {
       }
     }
   }
+  // Tracking parameters: the $removeparam rules of the lists plus the built-in list, as one
+  // redirect rule in its own ruleset. Production builds only, which have the settings page
+  // that switches it.
+  let trackingParams = null;
+  if (isProd && values.lists !== undefined) {
+    if (ids.has(TRACKING_PARAMS_RULESET)) throw new Error('Reserved site ID: ' + TRACKING_PARAMS_RULESET);
+    const lockPath = resolve(values.lists);
+    const { readLock } = await import('./scripts/lists-lock.mjs');
+    const reportDir = values['report-dir'] ?? resolve(root, 'target', 'compile-reports');
+    const namesPath = resolve(root, 'target', 'tracking-params.json');
+    await mkdir(dirname(namesPath), { recursive: true });
+    execFileSync('cargo', [
+      'run', '--quiet', '--locked', '-p', 'domain-compiler', '--',
+      '--no-network',
+      '--params', namesPath,
+      '--report', resolve(reportDir, TRACKING_PARAMS_RULESET + '.json'),
+      ...readLock(lockPath).lists.filter((list) => !list.strict).map((list) => resolve(dirname(lockPath), list.output)),
+      resolve(root, TRACKING_PARAMS_LIST),
+    ], { cwd: root, stdio: 'inherit' });
+    const params = JSON.parse(await readFile(namesPath, 'utf8'));
+    await writeFile(resolve(out, TRACKING_PARAMS_RULESET + '.json'), JSON.stringify(trackingParamsRules(params), null, 2) + '\n');
+    manifest.declarative_net_request.rule_resources.push({ id: TRACKING_PARAMS_RULESET, enabled: true, path: TRACKING_PARAMS_RULESET + '.json' });
+    keepNames.add(TRACKING_PARAMS_RULESET + '.json');
+    trackingParams = { ruleset: TRACKING_PARAMS_RULESET, params: params.length };
+  }
+
   const hasCosmetic = lists.some((list) => list.cosmetic !== undefined);
   if (!hasCosmetic) await rm(resolve(out, COSMETIC_DIR), { recursive: true, force: true });
   const hasStrict = lists.some((list) => list.strict !== undefined);
@@ -759,7 +816,7 @@ async function main() {
       'settings.js': await read('runtime/settings.js'),
       'custom-rules.js': await read('runtime/custom-rules.js'),
       'selector.js': await read('runtime/selector.js'),
-      'lists.js': bundleLists(listsTemplate, lists),
+      'lists.js': bundleLists(listsTemplate, lists, trackingParams),
       'cosmetic.js': await read('runtime/cosmetic.js'),
       'strict.js': await read('runtime/strict.js'),
     };

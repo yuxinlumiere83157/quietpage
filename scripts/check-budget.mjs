@@ -36,6 +36,34 @@ const WARNING_PAGE_FILES = ['blocked.html', 'blocked.js'];
 const WARNING_PAGE_MAX_BYTES = 8192;
 /** The only web accessible resource: the warning page that blocked navigations open. */
 export const STRICT_WEB_ACCESSIBLE_RESOURCES = Object.freeze([{ resources: ['blocked.html'], matches: ['<all_urls>'] }]);
+/** The ruleset that removes tracking parameters: redirect rules for top-level navigations. */
+export const TRACKING_PARAMS_RULESET = 'tracking_params';
+const TRACKING_PARAMS_MAX = 200;
+
+/**
+ * Problems with the rules of the tracking parameter ruleset; empty when it has the expected
+ * shape: two redirect rules per parameter (`?name^`, `&name^`) for main_frame requests, each
+ * removing the same list of parameters.
+ */
+export function trackingParamsErrors(rules) {
+  const params = rules[0]?.action?.redirect?.transform?.queryTransform?.removeParams;
+  const listed = JSON.stringify(params);
+  const ok = Array.isArray(params) && params.length > 0 && params.length <= TRACKING_PARAMS_MAX &&
+    params.every((name) => typeof name === 'string' && /^[A-Za-z0-9_.-]+$/.test(name)) &&
+    rules.length === 2 * params.length &&
+    rules.every((rule) =>
+      Object.keys(rule).sort().join() === 'action,condition,id,priority' &&
+      rule.action.type === 'redirect' &&
+      JSON.stringify(rule.action.redirect) === JSON.stringify({ transform: { queryTransform: { removeParams: params } } }) &&
+      Object.keys(rule.condition).sort().join() === 'isUrlFilterCaseSensitive,resourceTypes,urlFilter' &&
+      rule.condition.isUrlFilterCaseSensitive === true &&
+      JSON.stringify(rule.condition.resourceTypes) === '["main_frame"]' &&
+      /^[?&][A-Za-z0-9_.-]+\^$/.test(rule.condition.urlFilter) &&
+      params.includes(rule.condition.urlFilter.slice(1, -1))) &&
+    new Set(rules.map((rule) => rule.condition.urlFilter)).size === rules.length;
+  return ok && listed ? [] : [`${TRACKING_PARAMS_RULESET}: expected two redirect rules per parameter that remove up to ${TRACKING_PARAMS_MAX} query parameters from main_frame requests`];
+}
+
 /** Modules of the background worker; the popup and the options page import them too. */
 export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js', 'strict.js'];
 const POPUP_FILES = ['popup.html', 'popup.js'];
@@ -410,6 +438,7 @@ export async function checkBudget(distDir, options = {}) {
   let ruleCount = 0;
   let blockRuleCount = 0;
   let allowRuleCount = 0;
+  let hasTrackingParams = false;
   const requestDomains = new Set();
 
   if (!Array.isArray(ruleResources) || ruleResources.length === 0) {
@@ -439,6 +468,12 @@ export async function checkBudget(distDir, options = {}) {
           continue;
         }
         ruleCount += rules.length;
+        if (res.id === TRACKING_PARAMS_RULESET) {
+          hasTrackingParams = true;
+          errors.push(...trackingParamsErrors(rules));
+        } else if (rules.some((rule) => !['block', 'allow'].includes(rule?.action?.type))) {
+          errors.push(`Only block and allow rules are allowed in ${normPath}`);
+        }
         const seenIds = new Set();
         for (const rule of rules) {
           if (Number.isInteger(rule?.id) && rule.id > 0) {
@@ -466,6 +501,10 @@ export async function checkBudget(distDir, options = {}) {
         errors.push(`Invalid DNR JSON in ${normPath}: ${err.message}`);
       }
     }
+  }
+  // Chrome only redirects requests to hosts the extension has access to.
+  if (hasTrackingParams && !(hasCosmetic || hasStrict)) {
+    errors.push(`Tracking parameter removal requires host_permissions ${JSON.stringify(COSMETIC_HOST_PERMISSIONS)} with element hiding or strict blocking`);
   }
 
   for (const site of dnrSites) {

@@ -1,14 +1,15 @@
 // Settings kept in chrome.storage.local, and how they are applied to Chrome.
 //
 // The stored settings are the source of truth. applySettings() derives from them:
-// - which list rulesets are enabled (declarativeNetRequest.updateEnabledRulesets);
+// - which list rulesets are enabled (declarativeNetRequest.updateEnabledRulesets), and the
+//   tracking parameter ruleset;
 // - all dynamic rules: one allowAllRequests rule per paused origin, then the custom rules,
 //   then one strict blocking rule per enabled list with strict blocking hosts (strict.js);
 // - the content script registrations (pause-sync.js): site scripts, and the element hiding
 //   script while a list with element hiding rules is on or there are custom hiding rules.
 // Chrome resets enabled rulesets to the manifest defaults when the extension is updated,
 // so the background worker applies the settings again after every install and update.
-import { LISTS } from './lists.js';
+import { LISTS, TRACKING_PARAMS } from './lists.js';
 import { extractPausedOrigin, syncSiteScripts } from './pause-sync.js';
 import { compileCustomRules } from './custom-rules.js';
 import { MAX_ALLOWED_SITES, WARNING_PAGE, isValidSite, loadStrictEntries, strictRules } from './strict.js';
@@ -49,6 +50,7 @@ export function defaultSettings(lists = LISTS) {
     pausedOrigins: [],
     customRules: '',
     allowedSites: [],
+    removeTrackingParams: true,
   };
 }
 
@@ -99,12 +101,14 @@ export function normalizeSettings(value, lists = LISTS) {
   if (!Array.isArray(value.pausedOrigins ?? [])) throw new SettingsError('"pausedOrigins" must be an array');
   if (typeof (value.customRules ?? '') !== 'string') throw new SettingsError('"customRules" must be a string');
   if (!Array.isArray(value.allowedSites ?? [])) throw new SettingsError('"allowedSites" must be an array');
+  if (typeof (value.removeTrackingParams ?? true) !== 'boolean') throw new SettingsError('"removeTrackingParams" must be true or false');
   return {
     version: SETTINGS_VERSION,
     lists: normalizedLists,
     pausedOrigins: sortedOrigins(value.pausedOrigins ?? []),
     customRules: value.customRules ?? '',
     allowedSites: sortedSites(value.allowedSites ?? []),
+    removeTrackingParams: value.removeTrackingParams ?? true,
   };
 }
 
@@ -158,16 +162,24 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
+/**
+ * The static rulesets that should be enabled or not: the list rulesets (lists used for strict
+ * blocking only have none) and the tracking parameter ruleset of builds that have it.
+ */
+export function rulesetStates(settings, lists = LISTS, trackingParams = TRACKING_PARAMS) {
+  const strictOnly = new Set(lists.filter(list => list.strict !== undefined && list.rules === undefined).map(list => list.ruleset));
+  const states = Object.entries(settings.lists).filter(([ruleset]) => !strictOnly.has(ruleset));
+  if (trackingParams) states.push([trackingParams.ruleset, settings.removeTrackingParams]);
+  return states;
+}
+
 /** Makes Chrome match the settings. Leaves unchanged parts alone. */
 export async function applySettings(settings, api = chrome) {
   const dnr = api.declarativeNetRequest;
   const enabled = new Set(await dnr.getEnabledRulesets());
   const enableRulesetIds = [];
   const disableRulesetIds = [];
-  // Lists used for strict blocking only have no static ruleset.
-  const strictOnly = new Set(LISTS.filter(list => list.rules === undefined).map(list => list.ruleset));
-  for (const [ruleset, on] of Object.entries(settings.lists)) {
-    if (strictOnly.has(ruleset)) continue;
+  for (const [ruleset, on] of rulesetStates(settings)) {
     if (on && !enabled.has(ruleset)) enableRulesetIds.push(ruleset);
     if (!on && enabled.has(ruleset)) disableRulesetIds.push(ruleset);
   }

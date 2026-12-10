@@ -1,5 +1,5 @@
 import { localize, t } from './i18n.js';
-import { LISTS } from './lists.js';
+import { LISTS, TRACKING_PARAMS } from './lists.js';
 import { exportSettings, importSettings, loadSettings, updateSettings } from './settings.js';
 import { compileCustomRules } from './custom-rules.js';
 
@@ -57,6 +57,18 @@ function renderLists() {
     return label;
   }));
 }
+
+function renderParams() {
+  // Only builds with the tracking parameter ruleset show the section.
+  $('#params').hidden = !TRACKING_PARAMS;
+  if (!TRACKING_PARAMS) return;
+  $('#remove-params').checked = settings.removeTrackingParams;
+  $('#params-details').textContent = t('paramsHelp', TRACKING_PARAMS.params.toLocaleString());
+}
+
+$('#remove-params').addEventListener('change', event => change('#params-status', draft => {
+  draft.removeTrackingParams = event.target.checked;
+}));
 
 function renderRuleErrors(text) {
   const { rules, hiding, errors } = compileCustomRules(text);
@@ -157,6 +169,7 @@ function renderAllowed() {
 
 function render() {
   renderLists();
+  renderParams();
   renderCustom();
   renderHiding();
   renderPaused();

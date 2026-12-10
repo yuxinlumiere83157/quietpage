@@ -100,6 +100,10 @@
     "message": "Strict blocking: page replaced by a warning",
     "description": "Matched rule description"
   },
+  "matchParams": {
+    "message": "Tracking parameters removed from the address",
+    "description": "Matched rule description"
+  },
   "matchList": {
     "message": "$LIST$, rule $ID$",
     "description": "Matched rule description: list name and rule number",
@@ -274,6 +278,23 @@
   "listStrictHosts": {
     "message": "$COUNT$ sites blocked when opened",
     "description": "Number of sites whose pages open the warning page",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paramsHeading": {
+    "message": "Tracking parameters",
+    "description": "Options section heading"
+  },
+  "paramsLabel": {
+    "message": "Remove tracking parameters from addresses",
+    "description": "Options checkbox label"
+  },
+  "paramsHelp": {
+    "message": "Removes $COUNT$ parameters that identify a click or a campaign, such as utm_source, gclid and fbclid, from the address of pages you open. Other parameters are kept, and paused sites are not changed.",
+    "description": "Options help; $COUNT$ is the number of parameters",
     "placeholders": {
       "count": {
         "content": "$1"

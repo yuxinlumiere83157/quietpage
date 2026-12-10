@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - Strict blocking: opening a page on a site from a strict blocking list shows a warning page with the blocked address and the list, and the choice to go back, continue once in that tab, or always allow the site. Only top-level page loads are redirected, and paused sites are not affected. The settings page lists the always-allowed sites, which are included in exported settings.
 - Strict blocking hosts from EasyList's `||host^$document` rules (543 sites), compiled by the domain compiler with `@@||host^$document` exceptions applied; `$document` rules with paths or patterns are skipped and counted.
+- Tracking parameter removal: top-level page loads whose address contains one of 27 tracking parameters (`utm_*`, `gclid`, `fbclid`, `msclkid` and others, each with its source in `lists/tracking-parameters.txt`) are redirected to the address without them, using static redirect rules with `queryTransform`. On by default, with a switch in the settings page; paused sites are not changed. The compiler also collects `$removeparam` rules from the lists (none in the pinned versions).
 - The Malicious Hosts Blocklist (URLhaus) as a separate list for strict blocking (2,481 sites), on by default. It is taken from the upstream `gh-pages` branch and pinned to a commit like the other lists.
 
 ## [0.4.0] - 2026-12-10

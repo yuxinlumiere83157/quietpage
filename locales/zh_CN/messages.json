@@ -100,6 +100,10 @@
     "message": "严格拦截：页面换成了警告页",
     "description": "Matched rule description"
   },
+  "matchParams": {
+    "message": "已从网址中去除跟踪参数",
+    "description": "Matched rule description"
+  },
   "matchList": {
     "message": "$LIST$，规则 $ID$",
     "description": "Matched rule description: list name and rule number",
@@ -274,6 +278,23 @@
   "listStrictHosts": {
     "message": "打开时拦截 $COUNT$ 个网站",
     "description": "打开后会显示警告页的网站数",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paramsHeading": {
+    "message": "跟踪参数",
+    "description": "Options section heading"
+  },
+  "paramsLabel": {
+    "message": "去除网址中的跟踪参数",
+    "description": "Options checkbox label"
+  },
+  "paramsHelp": {
+    "message": "打开页面时，从网址中去掉 $COUNT$ 个用于标识点击或推广活动的参数，例如 utm_source、gclid 和 fbclid。其他参数保留，暂停的网站不做处理。",
+    "description": "Options help; $COUNT$ is the number of parameters",
     "placeholders": {
       "count": {
         "content": "$1"

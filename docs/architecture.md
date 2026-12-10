@@ -114,16 +114,23 @@ The warning page reads the address from its fragment and offers three actions:
 - **Continue once** adds a session rule (priority 4, `allow`) for the host and that tab only, then opens the address. Session rules end with the browser session; the background worker removes a tab's rules when the tab is closed.
 - **Always allow this site** adds the exact host name to `allowedSites` in the settings and opens the address.
 
+## Tracking parameters
+
+Production builds run the compiler once more with `--no-network --params` over the Adblock Plus lists of the lock file and the built-in `lists/tracking-parameters.txt` (`src/params.rs`). It collects the names of `$removeparam=name` rules that apply to every site; rules with regular expressions, negations, `domain=` or a host pattern, and exceptions are skipped and counted, because Chrome removes parameters by exact name only. The pinned lists have no `$removeparam` rules at present, so the names come from the built-in list, which gives the documentation of each parameter.
+
+`build.mjs` writes the names into a static ruleset `tracking_params` with two rules per name, for `main_frame` requests whose address contains `?name` or `&name` followed by `=`, `&` or the end (URL filters `?name^` and `&name^`, case-sensitive). Each rule is a `redirect` with `transform.queryTransform.removeParams` listing every name, so a single redirect removes all of them; other navigations are not redirected at all. A single regular expression listing all names would be simpler, but Chrome rejects it (`isRegexSupported` reports `memoryLimitExceeded` for the 2 KB limit), and indexed URL filters are cheaper to match. When a filter matches outside the query string (`/a&utm_source=1/`), there is nothing to remove and Chrome does not redirect. The ruleset is switched by `removeTrackingParams` in the settings. The pause rules have a higher priority and allow the whole page, so paused sites keep their parameters; the strict blocking redirect also has a higher priority.
+
 ## Settings
 
 `runtime/settings.js` keeps one versioned object under the `settings` key of `chrome.storage.local`:
 
 ```json
 { "version": 1, "lists": { "anti_ad": true, "easylist": true, "easyprivacy": true, "easylist_china": true },
-  "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^", "allowedSites": ["www.example.org"] }
+  "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^", "allowedSites": ["www.example.org"],
+  "removeTrackingParams": true }
 ```
 
-- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999, custom rules start at 10000 and strict blocking rules at 20000. Lists used for strict blocking only have no ruleset to enable. It then synchronises the content scripts: the site scripts, and the element hiding script while at least one list with element hiding rules is on or there are custom element hiding rules.
+- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches and the tracking parameter switch, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999, custom rules start at 10000 and strict blocking rules at 20000. Lists used for strict blocking only have no ruleset to enable. It then synchronises the content scripts: the site scripts, and the element hiding script while at least one list with element hiding rules is on or there are custom element hiding rules.
 - **Changes.** The popup and the options page call `updateSettings()`, which applies the new settings first and stores them only if that worked. If applying fails, the previous settings are applied again and the error is shown. All of this runs under the `site-pause` Web Lock, which the background worker also uses.
 - **Background worker.** On install, update, browser start and worker start it loads and applies the stored settings. This matters on updates: Chrome resets enabled rulesets to the manifest defaults when an extension is updated or reloaded.
 - **Migration.** Version 0.1.0 stored nothing but the pause rules themselves. When no settings object exists yet, the paused origins are read from the existing dynamic pause rules, and lists get their defaults.

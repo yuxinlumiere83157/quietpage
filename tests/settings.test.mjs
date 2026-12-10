@@ -14,6 +14,7 @@ import {
   normalizeSettings,
   pauseRule,
   reconcile,
+  rulesetStates,
   updateSettings,
 } from '../runtime/settings.js';
 
@@ -64,7 +65,20 @@ describe('settings', () => {
       pausedOrigins: [],
       customRules: '',
       allowedSites: [],
+      removeTrackingParams: true,
     });
+  });
+
+  it('keeps the tracking parameter switch and enables its ruleset with it', () => {
+    assert.equal(normalizeSettings({ version: 1 }, LISTS).removeTrackingParams, true, 'on for settings stored before the switch');
+    assert.equal(normalizeSettings({ version: 1, removeTrackingParams: false }, LISTS).removeTrackingParams, false);
+    assert.throws(() => normalizeSettings({ version: 1, removeTrackingParams: 'no' }, LISTS), /must be true or false/);
+    const lists = [...LISTS, { ruleset: 'hosts', defaultEnabled: true, strict: 'strict/hosts.json' }];
+    const settings = { ...defaultSettings(lists), removeTrackingParams: false };
+    const states = rulesetStates(settings, lists, { ruleset: 'tracking_params', params: 27 });
+    assert.deepEqual(states, [['anti_ad', true], ['easylist', true], ['easylist_china', false], ['tracking_params', false]]);
+    assert.ok(!states.some(([ruleset]) => ruleset === 'hosts'), 'lists for strict blocking only have no ruleset');
+    assert.ok(!rulesetStates(settings, lists, null).some(([ruleset]) => ruleset === 'tracking_params'));
   });
 
   it('keeps the sites allowed through strict blocking unique and sorted', () => {

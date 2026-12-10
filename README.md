@@ -4,7 +4,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.4.0).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.4.0).
 
 The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina), and the strict blocking hosts from EasyList and the [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter) based on [URLhaus](https://urlhaus.abuse.ch/). The extension itself has no runtime dependencies and makes no network requests of its own.
 
@@ -37,6 +37,7 @@ The block rules and element hiding rules are compiled at build time by a Rust to
   | Malicious Hosts Blocklist (URLhaus) | on | 2,481 |
 
   The EasyList sites come from its `||host^$document` rules, which block whole sites; EasyList's switch turns them on and off together with its other rules. The Malicious Hosts Blocklist lists hosts that served malware according to [URLhaus](https://urlhaus.abuse.ch/), without popular domains, and has its own switch. A listed site's subdomains are blocked too, and `@@||host^$document` exceptions are applied. `$document` rules with a path or a wildcard pattern are skipped; the build report counts them.
+- **Tracking parameters.** Opening a page whose address contains common tracking parameters, such as `utm_source`, `gclid` or `fbclid`, loads it without them; other parameters are kept. The 27 parameters are listed in [lists/tracking-parameters.txt](lists/tracking-parameters.txt) with the documentation that defines each of them. `$removeparam` rules in the pinned lists would be added at build time, but those lists have none at present. Only the addresses of top-level page loads are changed, not links or the requests a page makes, and paused sites are left alone. On by default; the settings page has a switch.
 - **Custom rules.** Adblock Plus rules entered in the settings page:
   - network rules: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions, which take precedence over all list rules;
   - element hiding rules: `example.com##.banner` for a site and its subdomains, `##.banner` for every site, with several sites separated by commas, `~site` exclusions and wildcard sites (`example.*`). Selectors are checked by the same rules as the list compiler. Custom element hiding rules apply whichever lists are switched on, and not on paused sites.
@@ -46,7 +47,7 @@ The block rules and element hiding rules are compiled at build time by a Rust to
 - **Temporary removal.** Also from the popup: click elements to remove them from the current page view; they come back when the page is reloaded.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
-- **Import and export.** List switches, custom rules, paused sites and always-allowed sites can be exported to a JSON file and imported again.
+- **Import and export.** List switches, the tracking parameter switch, custom rules, paused sites and always-allowed sites can be exported to a JSON file and imported again.
 - **English and Simplified Chinese** user interface, following the browser language.
 - **MSN** (`www.msn.com`): removes sponsored tiles from the shortcut bar by cleaning the JSON the page reads, and hides sponsored news-feed cards inside the page's shadow DOM.
 - **Trade Me** (`www.trademe.co.nz`): hides "Sponsored" listings in the Marketplace search gallery.
@@ -62,7 +63,7 @@ Site rules require two independent signals before hiding anything, so ordinary e
 | `storage` | Keeping the settings (list switches, custom rules including element hiding rules, paused sites, always-allowed sites) in the browser's local extension storage. |
 | `activeTab` | Reading the current tab's address and matched rules when the toolbar popup is opened. |
 | `scripting` | Registering the content scripts for element hiding and the three site rules, inserting the element hiding styles, and starting the element picker in the current page when you choose it in the popup. |
-| Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. Chrome also only lets the extension redirect page loads to the warning page for sites it has access to. |
+| Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. Chrome also only lets the extension redirect page loads, to the warning page or to the address without tracking parameters, for sites it has access to. |
 
 Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above.
 
@@ -120,6 +121,7 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 - Custom rules support the network rule subset and the element hiding rules described above. Regular expressions, `domain=` and other options, element hiding exceptions (`#@#`), extended selectors and scriptlets are reported as unsupported. A custom element hiding line with one unsupported selector in a list is rejected as a whole, while the list compiler keeps the valid selectors of such a line.
 - The element picker and temporary removal work on the top-level page only: elements inside frames, and inside shadow roots, cannot be picked or removed. A proposed selector depends on the page's current markup and may need to be widened or edited for elements whose classes change between page loads. A rule deleted in the settings page stays applied in open pages until they are reloaded.
 - Strict blocking works on host names: a site is blocked as a whole, with its subdomains, and "always allow" applies to the exact host name shown (`www.example.com` and `example.com` are separate). The warning page has to be loadable by the redirect, so any site can find out whether Quietpage is installed by trying to load it.
+- Tracking parameters are removed by exact name, and only from the query string: names in other letter cases and parameters inside the fragment (`#...`) are kept. A site that needs one of the parameters can be paused.
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.
 - The popup shows matched rules only when it is opened from the toolbar button, which grants it access to the current tab.
 - EasyList path rules do not match URLs with an explicit non-default port, as in DNR and ABP generally.

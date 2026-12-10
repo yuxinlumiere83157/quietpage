@@ -41,6 +41,7 @@ async function copySourceTree(destDir) {
     'build.mjs',
     'background.js',
     'blocked',
+    'lists',
     'lists.lock.json',
     'locales',
     'options',
@@ -236,6 +237,7 @@ describe('package-candidate CLI', () => {
         'settings.js',
         'strict.js',
         'strict/urlhaus.json',
+        'tracking_params.json',
         'trademe.css',
       ],
     );
