@@ -1,0 +1,69 @@
+[Adblock Plus 2.0]
+! Title: Quietpage tracking parameters
+! Query parameters that identify a click or a campaign and are removed from the address of
+! pages opened in the browser. Each group names the documentation that defines the parameters.
+! Parameters are removed by exact name; a page that needs one of them can be paused.
+!
+! Google Analytics campaign parameters
+! https://support.google.com/analytics/answer/10917952
+$removeparam=utm_source
+$removeparam=utm_medium
+$removeparam=utm_campaign
+$removeparam=utm_term
+$removeparam=utm_content
+$removeparam=utm_id
+$removeparam=utm_source_platform
+$removeparam=utm_creative_format
+$removeparam=utm_marketing_tactic
+!
+! Google Ads click identifiers
+! https://support.google.com/google-ads/answer/3095550 (gclid)
+! https://support.google.com/google-ads/answer/10417364 (gbraid, wbraid)
+$removeparam=gclid
+$removeparam=gbraid
+$removeparam=wbraid
+!
+! Campaign Manager 360 click identifier
+! https://support.google.com/campaignmanager/answer/9182069
+$removeparam=dclid
+!
+! Google Merchant Center auto-tagging
+! https://support.google.com/merchants/answer/11127659
+$removeparam=srsltid
+!
+! Meta click identifier
+! https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc/
+$removeparam=fbclid
+!
+! Microsoft Advertising click identifier
+! https://about.ads.microsoft.com/en/blog/post/may-2019/auto-tagging-of-microsoft-click-id-msclkid
+$removeparam=msclkid
+!
+! TikTok click identifier
+! https://ads.tiktok.com/help/article/tiktok-click-id
+$removeparam=ttclid
+!
+! LinkedIn first-party click identifier
+! https://learn.microsoft.com/en-us/linkedin/marketing/conversions/enabling-first-party-cookies
+$removeparam=li_fat_id
+!
+! Yandex Direct click identifier
+! https://yandex.com/support/direct/en/statistics/url-tags
+$removeparam=yclid
+!
+! Mailchimp campaign and subscriber identifiers
+! https://mailchimp.com/developer/marketing/docs/e-commerce/
+$removeparam=mc_cid
+$removeparam=mc_eid
+!
+! Marketo email tracking token
+! https://experienceleague.adobe.com/en/docs/marketo/using/product-docs/email-marketing/general/functions-in-the-editor/disable-tracking-for-an-email-link
+$removeparam=mkt_tok
+!
+! Email tracking parameters (HubSpot, Olytics, Vero, Drip) stripped by Firefox's query stripping
+! https://firefox-source-docs.mozilla.org/toolkit/components/antitracking/anti-tracking/query-stripping/index.html
+$removeparam=_hsenc
+$removeparam=oly_anon_id
+$removeparam=oly_enc_id
+$removeparam=vero_id
+$removeparam=__s

@@ -33,11 +33,13 @@ mod dnr;
 mod domain;
 mod error;
 mod exceptions;
+mod params;
 mod plain;
 mod report;
 mod selector;
 mod skip;
 mod source;
+mod strict;
 
 #[cfg(test)]
 mod tests;
@@ -55,9 +57,14 @@ pub use dnr::{
 pub use domain::{Domain, DomainError};
 pub use error::CompileError;
 pub use exceptions::{ScopedException, parse_scoped_exceptions};
+pub use params::{ParamsCompilation, ParamsReport, ParamsSourceReport, compile_params};
 pub use plain::PlainDomainList;
 pub use report::{CompileReport, OutputReport, PathReport, SourceReport, TypedReport};
 pub use skip::{SkipCounts, SkipReason};
 pub use source::{
     ListSource, ParsedSource, SourceKind, SourceStats, SourceText, detect_source, parse_source,
+};
+pub use strict::{
+    StrictCompilation, StrictFormat, StrictHosts, StrictOutputReport, StrictReport,
+    StrictSourceReport, compile_strict,
 };

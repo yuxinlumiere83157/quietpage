@@ -40,6 +40,8 @@ async function copySourceTree(destDir) {
     'package.json',
     'build.mjs',
     'background.js',
+    'blocked',
+    'lists',
     'lists.lock.json',
     'locales',
     'options',
@@ -151,6 +153,7 @@ describe('package-candidate CLI', () => {
       'runtime/settings.js',
       'runtime/custom-rules.js',
       'runtime/lists.js',
+      'runtime/strict.js',
       'runtime/i18n.js',
       'runtime/cleaners/json-cleaner.js',
       'runtime/cleaners/shadow-card-filter.js',
@@ -176,6 +179,8 @@ describe('package-candidate CLI', () => {
       // The default build compiles every list in lists.lock.json.
       ...[srcA, srcB].flatMap((src) => ['easyprivacy.txt', 'easylistchina.txt']
         .map((name) => writeFile(join(src, name), FIXED_EASYLIST, 'utf8'))),
+      // The host list used for strict blocking only.
+      ...[srcA, srcB].map((src) => writeFile(join(src, 'urlhaus.txt'), '0.0.0.0 malware.test\n', 'utf8')),
     ]);
     const older = new Date('2024-01-02T03:04:05Z');
     await utimes(domainsB, older, older);
@@ -212,6 +217,8 @@ describe('package-candidate CLI', () => {
         'amazon_au.css',
         'anti_ad.json',
         'background.js',
+        'blocked.html',
+        'blocked.js',
         'cosmetic.js',
         'custom-rules.js',
         'easylist.json',
@@ -228,6 +235,9 @@ describe('package-candidate CLI', () => {
         'popup.js',
         'selector.js',
         'settings.js',
+        'strict.js',
+        'strict/urlhaus.json',
+        'tracking_params.json',
         'trademe.css',
       ],
     );

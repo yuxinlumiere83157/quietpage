@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title data-i18n="blockedTitle">Page blocked</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif }
+body { max-width: 640px; margin: 0 auto; padding: 48px 20px }
+h1 { font-size: 22px; margin: 0 0 12px }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 18px 0 }
+dt { opacity: .75 }
+dd { margin: 0; overflow-wrap: anywhere }
+code { font: 13px/1.45 ui-monospace, monospace }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 8px }
+button { font: inherit; padding: 6px 14px; cursor: pointer }
+.help { opacity: .8; font-size: 14px }
+[role=status] { min-height: 1.5em }
+</style></head><body>
+<h1 data-i18n="blockedTitle"></h1>
+<p data-i18n="blockedIntro"></p>
+<dl>
+<dt data-i18n="blockedAddress"></dt><dd><code id="url"></code></dd>
+<dt data-i18n="blockedList"></dt><dd id="list"></dd>
+</dl>
+<div class="actions">
+<button id="back" type="button" data-i18n="blockedBack"></button>
+<button id="continue" type="button" data-i18n="blockedContinue"></button>
+<button id="always" type="button" data-i18n="blockedAlways"></button>
+</div>
+<p class="help" data-i18n="blockedHelp"></p>
+<p id="status" role="status"></p>
+<script type="module" src="blocked.js"></script></body></html>

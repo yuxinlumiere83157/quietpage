@@ -96,6 +96,14 @@
       }
     }
   },
+  "matchStrict": {
+    "message": "严格拦截：页面换成了警告页",
+    "description": "Matched rule description"
+  },
+  "matchParams": {
+    "message": "已从网址中去除跟踪参数",
+    "description": "Matched rule description"
+  },
   "matchList": {
     "message": "$LIST$，规则 $ID$",
     "description": "Matched rule description: list name and rule number",
@@ -261,6 +269,32 @@
   "listRules": {
     "message": "$COUNT$ 条规则",
     "description": "Number of rules in a list",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "listStrictHosts": {
+    "message": "打开时拦截 $COUNT$ 个网站",
+    "description": "打开后会显示警告页的网站数",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paramsHeading": {
+    "message": "跟踪参数",
+    "description": "Options section heading"
+  },
+  "paramsLabel": {
+    "message": "去除网址中的跟踪参数",
+    "description": "Options checkbox label"
+  },
+  "paramsHelp": {
+    "message": "打开页面时，从网址中去掉 $COUNT$ 个用于标识点击或推广活动的参数，例如 utm_source、gclid 和 fbclid。其他参数保留，暂停的网站不做处理。",
+    "description": "Options help; $COUNT$ is the number of parameters",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -469,7 +503,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）和已暂停的站点。导入会全部替换。",
+    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）、已暂停的站点和严格拦截的允许网站。导入会全部替换。",
     "description": "Options help"
   },
   "exportSettings": {
@@ -505,5 +539,53 @@
         "content": "$1"
       }
     }
+  },
+  "blockedTitle": {
+    "message": "页面已拦截",
+    "description": "Warning page: title"
+  },
+  "blockedIntro": {
+    "message": "Quietpage 没有打开这个页面，因为它所在的网站在严格拦截名单中。这类名单收录已知的诈骗、恶意软件或欺骗性广告网站。",
+    "description": "Warning page: explanation"
+  },
+  "blockedAddress": {
+    "message": "网址",
+    "description": "Warning page: label of the blocked address"
+  },
+  "blockedList": {
+    "message": "名单",
+    "description": "Warning page: label of the list that blocked the page"
+  },
+  "blockedBack": {
+    "message": "返回",
+    "description": "Warning page button"
+  },
+  "blockedContinue": {
+    "message": "仅这次继续访问",
+    "description": "Warning page button"
+  },
+  "blockedAlways": {
+    "message": "始终允许这个网站",
+    "description": "Warning page button"
+  },
+  "blockedHelp": {
+    "message": "“仅这次继续访问”只在当前标签页放行这个网站，关闭标签页或重启浏览器后失效。“始终允许这个网站”会把它加入设置页的允许网站。",
+    "description": "Warning page help"
+  },
+  "allowedHeading": {
+    "message": "严格拦截的允许网站",
+    "description": "Options heading"
+  },
+  "allowedHelp": {
+    "message": "严格拦截不会拦截这些网站及其子域名。在警告页点“始终允许这个网站”即可添加。",
+    "description": "Options help"
+  },
+  "allowedNone": {
+    "message": "没有允许的网站。",
+    "description": "Options: empty allowed site list"
+  },
+  "removeAllowed": {
+    "message": "移除",
+    "description": "Options button"
   }
 }

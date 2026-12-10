@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {launchBrowser, closeBrowserCleanly, attachPageSession} from '../perf/benchmark.mjs';
 import {DEFAULT_BROWSER, DEFAULT_DIST_DIR, BLOCKED_HOSTS} from '../perf/lib.mjs';
+import {readLock} from '../../scripts/lists-lock.mjs';
 
 const exec = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -22,6 +23,8 @@ const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA
 // ruleset asynchronously, so a navigation right after start can race it. start()
 // therefore polls readiness signals (never a fixed sleep), up to this limit.
 const READY_TIMEOUT_MS = 20000;
+// The settings page has one switch per list in lists.lock.json.
+const LIST_COUNT = readLock().lists.length;
 const READY_POLL_MS = 100;
 
 /**
@@ -536,7 +539,7 @@ async function runSettingsSmoke() {
 
     // Custom rules: block a new host, allow a listed one, report an unsupported line.
     await ctl.navigate(options);
-    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.waitFor(`document.querySelectorAll('#lists input').length === ${LIST_COUNT}`);
     await ctl.evaluate(`document.querySelector('#custom').value = ${JSON.stringify(
       ['! test rules', '||custom-block.test^', '@@||' + BLOCKED_HOSTS[0] + '^', 'example.com#@#.ad'].join('\n'))};
       document.querySelector('#save-rules').click()`);
@@ -611,10 +614,10 @@ async function runSettingsSmoke() {
 
     // List switches.
     await ctl.navigate(options);
-    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.waitFor(`document.querySelectorAll('#lists input').length === ${LIST_COUNT}`);
     await ctl.evaluate("document.querySelector('#lists input[data-ruleset=easylist]').click()");
     await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
-    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy', 'tracking_params']);
 
     // Import replaces everything; a bad file is rejected without changes.
     const importFile = async text => ctl.evaluate(`(() => {
@@ -626,15 +629,17 @@ async function runSettingsSmoke() {
     })()`);
     await importFile('{"version":1}');
     await ctl.waitFor("document.querySelector('#backup-status').dataset.state === 'error'");
-    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy']);
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist_china', 'easyprivacy', 'tracking_params']);
     await importFile(JSON.stringify({format: 'quietpage-settings', version: 1,
       lists: {anti_ad: true, easylist: true, easyprivacy: false, easylist_china: true},
       pausedOrigins: ['https://www.example.com'], customRules: ''}));
     await ctl.waitFor("document.querySelector('#backup-status').dataset.state === 'saved'");
-    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist', 'easylist_china']);
+    assert.deepEqual((await ctl.enabledRulesets()).sort(), ['anti_ad', 'easylist', 'easylist_china', 'tracking_params']);
     assert.equal(await ctl.evaluate("document.querySelector('#custom').value"), '');
     const rules = await ctl.evaluate('chrome.declarativeNetRequest.getDynamicRules()');
-    assert.deepEqual(rules.map(rule => rule.condition.urlFilter), ['|https://www.example.com/']);
+    // The pause rule, then one strict blocking redirect per enabled list with strict blocking hosts.
+    assert.deepEqual(rules.map(rule => rule.action.type === 'redirect' ? 'redirect' : rule.condition.urlFilter),
+      ['|https://www.example.com/', 'redirect', 'redirect']);
     assert.deepEqual(await loadSite(), ['custom-block.test'], 'imported settings dropped the custom rules');
     console.log('Paused-site removal, list switches and import passed');
   } finally {
@@ -694,7 +699,7 @@ async function runUpgradeSmoke() {
       }
     };
     await ctl.reloadExtension();
-    await waitForRulesets(['anti_ad', 'easylist', 'easylist_china', 'easyprivacy']);
+    await waitForRulesets(['anti_ad', 'easylist', 'easylist_china', 'easyprivacy', 'tracking_params']);
     await ctl.openPopup(origin);
     await ctl.waitFor("document.querySelector('#toggle').dataset.action === 'resume'");
     const settings = await ctl.evaluate("chrome.storage.local.get('settings').then(items => items.settings)");
@@ -705,12 +710,12 @@ async function runUpgradeSmoke() {
     console.log(`Upgraded to ${version}: pause kept, default lists enabled`);
 
     await ctl.navigate('chrome-extension://' + await ctl.extensionId() + '/options.html');
-    await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
+    await ctl.waitFor(`document.querySelectorAll('#lists input').length === ${LIST_COUNT}`);
     await ctl.evaluate("document.querySelector('#lists input[data-ruleset=easylist]').click()");
     await ctl.waitFor("document.querySelector('#lists-status').dataset.state === 'saved'");
     await ctl.reloadExtension();
     await delay(500);
-    await waitForRulesets(['anti_ad', 'easylist_china', 'easyprivacy']);
+    await waitForRulesets(['anti_ad', 'easylist_china', 'easyprivacy', 'tracking_params']);
     await fixture.check(ctl, origin, true);
     console.log('List switch and pause kept across a further reload');
 

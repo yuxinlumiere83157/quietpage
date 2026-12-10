@@ -5,6 +5,8 @@
 //! same report bytes.
 
 use crate::cosmetic::CosmeticReport;
+use crate::params::ParamsReport;
+use crate::strict::StrictReport;
 use crate::{
     dnr::{DnrRule, RuleAction},
     domain::Domain,
@@ -126,6 +128,12 @@ pub struct CompileReport {
     /// Element hiding counters, when the element hiding rules were compiled too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cosmetic: Option<CosmeticReport>,
+    /// Strict blocking counters, when the strict blocking hosts were compiled too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strict: Option<StrictReport>,
+    /// Tracking parameter counters, when the `$removeparam` rules were compiled too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<ParamsReport>,
 }
 
 pub(crate) fn count(n: usize) -> u64 {
@@ -233,7 +241,7 @@ impl CompileReport {
             )
         });
         format!(
-            "{} rules ({} block, {} allow; {} typed rules for {} hosts; {} path rules), {} request domains; {}{}",
+            "{} rules ({} block, {} allow; {} typed rules for {} hosts; {} path rules), {} request domains; {}{}{}",
             output.rules,
             output.block_rules,
             output.allow_rules,
@@ -242,7 +250,10 @@ impl CompileReport {
             output.path.rules,
             output.request_domains,
             sources.join("; "),
-            cosmetic
+            cosmetic,
+            self.strict
+                .as_ref()
+                .map_or_else(String::new, |report| format!("; {}", report.summary()))
         )
     }
 }

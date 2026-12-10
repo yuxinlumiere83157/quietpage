@@ -1,5 +1,5 @@
 import { localize, t } from './i18n.js';
-import { LISTS } from './lists.js';
+import { LISTS, TRACKING_PARAMS } from './lists.js';
 import { exportSettings, importSettings, loadSettings, updateSettings } from './settings.js';
 import { compileCustomRules } from './custom-rules.js';
 
@@ -39,8 +39,11 @@ function renderLists() {
     const name = document.createElement('strong');
     name.textContent = list.name;
     const details = document.createElement('small');
-    details.textContent = [t('listRules', list.rules.toLocaleString()), list.license && t('listLicense', list.license)]
-      .filter(Boolean).join(' · ');
+    details.textContent = [
+      list.rules !== undefined && t('listRules', list.rules.toLocaleString()),
+      list.strictHosts !== undefined && t('listStrictHosts', list.strictHosts.toLocaleString()),
+      list.license && t('listLicense', list.license),
+    ].filter(Boolean).join(' · ');
     if (list.homepage) {
       const link = document.createElement('a');
       link.href = list.homepage;
@@ -54,6 +57,18 @@ function renderLists() {
     return label;
   }));
 }
+
+function renderParams() {
+  // Only builds with the tracking parameter ruleset show the section.
+  $('#params').hidden = !TRACKING_PARAMS;
+  if (!TRACKING_PARAMS) return;
+  $('#remove-params').checked = settings.removeTrackingParams;
+  $('#params-details').textContent = t('paramsHelp', TRACKING_PARAMS.params.toLocaleString());
+}
+
+$('#remove-params').addEventListener('change', event => change('#params-status', draft => {
+  draft.removeTrackingParams = event.target.checked;
+}));
 
 function renderRuleErrors(text) {
   const { rules, hiding, errors } = compileCustomRules(text);
@@ -127,11 +142,38 @@ function renderPaused() {
   $('#paused').replaceChildren(...items);
 }
 
+function renderAllowed() {
+  // Only builds with strict blocking lists show the section.
+  $('#strict').hidden = !LISTS.some(list => list.strict) && settings.allowedSites.length === 0;
+  const items = settings.allowedSites.map(site => {
+    const item = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = site;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.dataset.site = site;
+    remove.textContent = t('removeAllowed');
+    remove.addEventListener('click', () => change('#allowed-status', draft => {
+      draft.allowedSites = draft.allowedSites.filter(allowed => allowed !== site);
+    }));
+    item.append(text, remove);
+    return item;
+  });
+  if (!items.length) {
+    const empty = document.createElement('li');
+    empty.textContent = t('allowedNone');
+    items.push(empty);
+  }
+  $('#allowed').replaceChildren(...items);
+}
+
 function render() {
   renderLists();
+  renderParams();
   renderCustom();
   renderHiding();
   renderPaused();
+  renderAllowed();
 }
 
 $('#save-rules').addEventListener('click', async () => {

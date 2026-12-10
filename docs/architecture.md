@@ -11,8 +11,8 @@ Quietpage is a Manifest V3 extension with four parts:
 Everything is produced by `build.mjs`; the extension has no runtime dependencies and makes no network requests of its own.
 
 ```
-lists.lock.json ──► restore-domains.mjs ──► domains.txt, easylist.txt, easyprivacy.txt, easylistchina.txt
-each list file ──► domain-compiler (Rust) ──► dist/<ruleset>.json, dist/cosmetic/<ruleset>.json
+lists.lock.json ──► restore-domains.mjs ──► domains.txt, easylist.txt, easyprivacy.txt, easylistchina.txt, urlhaus.txt
+each list file ──► domain-compiler (Rust) ──► dist/<ruleset>.json, dist/cosmetic/<ruleset>.json, dist/strict/<ruleset>.json
 rules/*.json ──► build.mjs ──► dist/<site>.js / <site>.css, manifest.json, pause-sync.js, lists.js
 runtime/*, popup/*, options/*, locales/*, background.js ─┘
 ```
@@ -22,9 +22,9 @@ runtime/*, popup/*, options/*, locales/*, background.js ─┘
 `node build.mjs --mode prod --lists lists.lock.json`:
 
 1. Validates every file in `rules/` (IDs, exact origins, JSON paths, CSS selectors) and generates one script per site with JSON or Shadow DOM rules, and one stylesheet per site with `hideSelectors`.
-2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) once per list in the lock file and writes `<ruleset>.json`, where the ruleset ID is the list ID with `-` replaced by `_`. Each list's `defaultEnabled` becomes the ruleset's `enabled` flag in the manifest. In production builds it also writes the list's element hiding rules to `cosmetic/<ruleset>.json` (`--cosmetic`); a list without element hiding rules gets no file. A compile report per list, with per-source counts and skip reasons for both parts, goes to `target/compile-reports/<ruleset>.json` (`--report-dir` changes the directory).
-3. Writes `lists.js` with the name, licence, homepage, default state, rule count, allow-rule IDs and element hiding data path of each list, for the background worker, the popup and the options page.
-4. Writes `manifest.json` with `declarativeNetRequest`, `storage`, `activeTab`, `scripting`, the popup, the options page and `default_locale`; `minimum_chrome_version` is 111. The host permission is `<all_urls>` when a list has element hiding rules, which run on every site; a build without them gets one exact host permission per site rule (`https://<host>/*`).
+2. Runs the domain compiler (`cargo run --locked -p domain-compiler`) once per list in the lock file and writes `<ruleset>.json`, where the ruleset ID is the list ID with `-` replaced by `_`. Each list's `defaultEnabled` becomes the ruleset's `enabled` flag in the manifest. In production builds it also writes the list's element hiding rules to `cosmetic/<ruleset>.json` (`--cosmetic`); a list without element hiding rules gets no file. Production builds likewise write the list's strict blocking hosts to `strict/<ruleset>.json` (`--strict`). A list marked `strict` in the lock file is a host list used for strict blocking only: it is compiled with `--no-network --hosts` and gets no ruleset. A compile report per list, with per-source counts and skip reasons for both parts, goes to `target/compile-reports/<ruleset>.json` (`--report-dir` changes the directory).
+3. Writes `lists.js` with the name, licence, homepage, default state, rule count, allow-rule IDs, element hiding data path and strict blocking data path and host count of each list, for the background worker, the popup and the options page.
+4. Writes `manifest.json` with `declarativeNetRequest`, `storage`, `activeTab`, `scripting`, the popup, the options page and `default_locale`; `minimum_chrome_version` is 111. The host permission is `<all_urls>` when a list has element hiding rules, which run on every site, or strict blocking hosts, because Chrome only redirects requests to hosts the extension has access to; with strict blocking, `blocked.html` is the only web-accessible resource; a build without them gets one exact host permission per site rule (`https://<host>/*`).
 
 `--domains <file>…` instead compiles the given files together into a single `anti_ad` ruleset; tests use it for small fixtures.
 
@@ -97,16 +97,40 @@ Each list is compiled on its own, with no deduplication or exception sharing acr
 
 The cost is duplicated hosts: in the current build 112,337 distinct request domains appear in 170,248 rule entries. The static rule count (8,855 rules, at most 500 hosts per rule) stays well below Chrome's guaranteed limit of 30,000 enabled static rules per extension.
 
+## Strict blocking
+
+The compiler collects whole-site blocks from two kinds of input (`src/strict.rs`):
+
+- Adblock Plus lists: `||host^$document` (also `$doc`, optionally with `popup`). `@@||host^$document` exceptions remove the host and its subdomains; an exception for a subdomain of a blocked host becomes an `excluded` entry. Rules with paths, wildcard patterns, regular expressions, `domain=` or other options are skipped and counted in the report.
+- Host lists (`--hosts`): one host per line, optionally after `0.0.0.0`, `127.0.0.1`, `::` or `::1`.
+
+Hosts covered by a listed parent are dropped. The output, `{ "hosts": [...], "excluded": [...] }`, is a data file and not a ruleset, because the redirect target is the extension's own `blocked.html`, whose `chrome-extension://` origin is only known at run time.
+
+`runtime/strict.js` turns each enabled list with strict blocking hosts into one dynamic rule (IDs from 20000, priority 2): `main_frame` requests whose host is one of the list's hosts or their subdomains, minus the excluded hosts and the always-allowed sites, are redirected with `regexSubstitution` to `blocked.html?list=<ruleset>#<URL>`. Only top-level navigations are matched; sub-frames and other resources are left to the network rules. The pause rules (priority 100, `allowAllRequests`) take precedence, so a paused site is never redirected.
+
+The warning page reads the address from its fragment and offers three actions:
+
+- **Go back** returns to the previous page, or closes the tab when there is none.
+- **Continue once** adds a session rule (priority 4, `allow`) for the host and that tab only, then opens the address. Session rules end with the browser session; the background worker removes a tab's rules when the tab is closed.
+- **Always allow this site** adds the exact host name to `allowedSites` in the settings and opens the address.
+
+## Tracking parameters
+
+Production builds run the compiler once more with `--no-network --params` over the Adblock Plus lists of the lock file and the built-in `lists/tracking-parameters.txt` (`src/params.rs`). It collects the names of `$removeparam=name` rules that apply to every site; rules with regular expressions, negations, `domain=` or a host pattern, and exceptions are skipped and counted, because Chrome removes parameters by exact name only. The pinned lists have no `$removeparam` rules at present, so the names come from the built-in list, which gives the documentation of each parameter.
+
+`build.mjs` writes the names into a static ruleset `tracking_params` with two rules per name, for `main_frame` requests whose address contains `?name` or `&name` followed by `=`, `&` or the end (URL filters `?name^` and `&name^`, case-sensitive). Each rule is a `redirect` with `transform.queryTransform.removeParams` listing every name, so a single redirect removes all of them; other navigations are not redirected at all. A single regular expression listing all names would be simpler, but Chrome rejects it (`isRegexSupported` reports `memoryLimitExceeded` for the 2 KB limit), and indexed URL filters are cheaper to match. When a filter matches outside the query string (`/a&utm_source=1/`), there is nothing to remove and Chrome does not redirect. The ruleset is switched by `removeTrackingParams` in the settings. The pause rules have a higher priority and allow the whole page, so paused sites keep their parameters; the strict blocking redirect also has a higher priority.
+
 ## Settings
 
 `runtime/settings.js` keeps one versioned object under the `settings` key of `chrome.storage.local`:
 
 ```json
 { "version": 1, "lists": { "anti_ad": true, "easylist": true, "easyprivacy": true, "easylist_china": true },
-  "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^" }
+  "pausedOrigins": ["https://www.example.com"], "customRules": "||ads.example^", "allowedSites": ["www.example.org"],
+  "removeTrackingParams": true }
 ```
 
-- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999 and custom rules start at 10000. It then synchronises the content scripts: the site scripts, and the element hiding script while at least one list with element hiding rules is on or there are custom element hiding rules.
+- **Applying.** `applySettings()` makes Chrome match the stored object: one `updateEnabledRulesets` call for the list switches and the tracking parameter switch, and one `updateDynamicRules` call that replaces all dynamic rules when they differ from the expected ones. Pause rules get IDs 1 to 9999, custom rules start at 10000 and strict blocking rules at 20000. Lists used for strict blocking only have no ruleset to enable. It then synchronises the content scripts: the site scripts, and the element hiding script while at least one list with element hiding rules is on or there are custom element hiding rules.
 - **Changes.** The popup and the options page call `updateSettings()`, which applies the new settings first and stores them only if that worked. If applying fails, the previous settings are applied again and the error is shown. All of this runs under the `site-pause` Web Lock, which the background worker also uses.
 - **Background worker.** On install, update, browser start and worker start it loads and applies the stored settings. This matters on updates: Chrome resets enabled rulesets to the manifest defaults when an extension is updated or reloaded.
 - **Migration.** Version 0.1.0 stored nothing but the pause rules themselves. When no settings object exists yet, the paused origins are read from the existing dynamic pause rules, and lists get their defaults.

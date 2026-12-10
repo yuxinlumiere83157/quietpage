@@ -4,9 +4,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.4.0).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.5.0).
 
-The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina). The extension itself has no runtime dependencies and makes no network requests of its own.
+The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina), and the strict blocking hosts from EasyList and the [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter) based on [URLhaus](https://urlhaus.abuse.ch/). The extension itself has no runtime dependencies and makes no network requests of its own.
 
 ## Features
 
@@ -29,6 +29,15 @@ The block rules and element hiding rules are compiled at build time by a Rust to
   | EasyList China | 799 | 6,356 | 2,205 |
 
   Extended rules that a stylesheet cannot express (`#?#`, `:has-text()`, `:-abp-contains()` and similar) and scriptlets (`#$#`, `+js()`) are not supported; the build report counts them.
+- **Strict blocking.** Opening a page on a listed site shows Quietpage's warning page instead, with the blocked address and the list that contains it. From there you can go back, continue once (the site is allowed in this tab until the tab is closed or the browser is restarted) or always allow the site (its host name is added to the allowed sites in the settings page, where it can be removed again). Only top-level page loads are checked: resources a page embeds from these sites, including frames, are handled by the network rules. Paused sites are not checked.
+
+  | List | Default | Sites |
+  |---|---|---|
+  | EasyList | on | 543 |
+  | Malicious Hosts Blocklist (URLhaus) | on | 2,481 |
+
+  The EasyList sites come from its `||host^$document` rules, which block whole sites; EasyList's switch turns them on and off together with its other rules. The Malicious Hosts Blocklist lists hosts that served malware according to [URLhaus](https://urlhaus.abuse.ch/), without popular domains, and has its own switch. A listed site's subdomains are blocked too, and `@@||host^$document` exceptions are applied. `$document` rules with a path or a wildcard pattern are skipped; the build report counts them.
+- **Tracking parameters.** Opening a page whose address contains common tracking parameters, such as `utm_source`, `gclid` or `fbclid`, loads it without them; other parameters are kept. The 27 parameters are listed in [lists/tracking-parameters.txt](lists/tracking-parameters.txt) with the documentation that defines each of them. `$removeparam` rules in the pinned lists would be added at build time, but those lists have none at present. Only the addresses of top-level page loads are changed, not links or the requests a page makes, and paused sites are left alone. On by default; the settings page has a switch.
 - **Custom rules.** Adblock Plus rules entered in the settings page:
   - network rules: `||host^` and `||host/path`, with `$third-party` and resource type options, and `@@` exceptions, which take precedence over all list rules;
   - element hiding rules: `example.com##.banner` for a site and its subdomains, `##.banner` for every site, with several sites separated by commas, `~site` exclusions and wildcard sites (`example.*`). Selectors are checked by the same rules as the list compiler. Custom element hiding rules apply whichever lists are switched on, and not on paused sites.
@@ -38,7 +47,7 @@ The block rules and element hiding rules are compiled at build time by a Rust to
 - **Temporary removal.** Also from the popup: click elements to remove them from the current page view; they come back when the page is reloaded.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
 - **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
-- **Import and export.** List switches, custom rules and paused sites can be exported to a JSON file and imported again.
+- **Import and export.** List switches, the tracking parameter switch, custom rules, paused sites and always-allowed sites can be exported to a JSON file and imported again.
 - **English and Simplified Chinese** user interface, following the browser language.
 - **MSN** (`www.msn.com`): removes sponsored tiles from the shortcut bar by cleaning the JSON the page reads, and hides sponsored news-feed cards inside the page's shadow DOM.
 - **Trade Me** (`www.trademe.co.nz`): hides "Sponsored" listings in the Marketplace search gallery.
@@ -51,10 +60,10 @@ Site rules require two independent signals before hiding anything, so ordinary e
 | Permission | Used for |
 |---|---|
 | `declarativeNetRequest` | Blocking requests with the compiled rulesets, custom rules and pause rules. Chrome applies these rules itself; the extension does not see the requests. |
-| `storage` | Keeping the settings (list switches, custom rules including element hiding rules, paused sites) in the browser's local extension storage. |
+| `storage` | Keeping the settings (list switches, custom rules including element hiding rules, paused sites, always-allowed sites) in the browser's local extension storage. |
 | `activeTab` | Reading the current tab's address and matched rules when the toolbar popup is opened. |
 | `scripting` | Registering the content scripts for element hiding and the three site rules, inserting the element hiding styles, and starting the element picker in the current page when you choose it in the popup. |
-| Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. |
+| Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. Chrome also only lets the extension redirect page loads, to the warning page or to the address without tracking parameters, for sites it has access to. |
 
 Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above.
 
@@ -92,6 +101,8 @@ pnpm run smoke:settings  # settings page and popup: lists, custom rules, paused 
 pnpm run smoke:upgrade   # in-place upgrade from v0.1.0 keeps paused sites and list switches
 pnpm run smoke:cosmetic  # element hiding: site and generic rules, exceptions, pause, list switches
 pnpm run smoke:picker    # temporary removal, element picker, saved and typed element hiding rules
+pnpm run smoke:strict    # strict blocking: warning page and its three choices, frames, pause, list switches
+pnpm run smoke:params    # tracking parameters: removed, others kept, pause, settings switch
 ```
 
 CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.
@@ -111,6 +122,8 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 - Element hiding styles are inserted after a short round trip to the background worker, so an ad element can be visible for a moment while the page loads. Styles already inserted stay until the page is reloaded, also after pausing the site or switching a list off.
 - Custom rules support the network rule subset and the element hiding rules described above. Regular expressions, `domain=` and other options, element hiding exceptions (`#@#`), extended selectors and scriptlets are reported as unsupported. A custom element hiding line with one unsupported selector in a list is rejected as a whole, while the list compiler keeps the valid selectors of such a line.
 - The element picker and temporary removal work on the top-level page only: elements inside frames, and inside shadow roots, cannot be picked or removed. A proposed selector depends on the page's current markup and may need to be widened or edited for elements whose classes change between page loads. A rule deleted in the settings page stays applied in open pages until they are reloaded.
+- Strict blocking works on host names: a site is blocked as a whole, with its subdomains, and "always allow" applies to the exact host name shown (`www.example.com` and `example.com` are separate). The warning page has to be loadable by the redirect, so any site can find out whether Quietpage is installed by trying to load it.
+- Tracking parameters are removed by exact name, and only from the query string: names in other letter cases and parameters inside the fragment (`#...`) are kept. A site that needs one of the parameters can be paused.
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.
 - The popup shows matched rules only when it is opened from the toolbar button, which grants it access to the current tab.
 - EasyList path rules do not match URLs with an explicit non-default port, as in DNR and ABP generally.
@@ -122,10 +135,11 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 
 The code in this repository is released under the [MIT License](LICENSE).
 
-The block lists are not included in the repository; they are downloaded at build time and keep their own licences:
+The block lists are downloaded at build time and keep their own licences:
 
 - **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`, SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`.
 - **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`; the SHA-256 of each list part (13 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
 - **EasyList China** ([easylist/easylistchina](https://github.com/easylist/easylistchina)): same licence as EasyList, see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`, SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`.
+- **Malicious Hosts Blocklist** ([curbengh/urlhaus-filter](https://github.com/curbengh/urlhaus-filter), a mirror of [malware-filter/urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter)): CC0-1.0 and MIT License, Copyright (c) 2023 Ming Di Leom. It is built from [URLhaus](https://urlhaus.abuse.ch/) data by abuse.ch (CC0). The list is taken from the `gh-pages` branch, file `urlhaus-filter-hosts.txt`. Pinned to commit `edf10087efc9c5f5e7a779927b15109409a3b830`, SHA-256 `3e211e183eb09985ca2fcfe0c1801d8d57dd344678f0c6dd4fdfc609bfa978ba`.
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.

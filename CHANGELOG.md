@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Added
+
+- Strict blocking: opening a page on a site from a strict blocking list shows a warning page with the blocked address and the list, and the choice to go back, continue once in that tab, or always allow the site. Only top-level page loads are redirected, and paused sites are not affected. The settings page lists the always-allowed sites, which are included in exported settings.
+- Strict blocking hosts from EasyList's `||host^$document` rules (543 sites), compiled by the domain compiler with `@@||host^$document` exceptions applied; `$document` rules with paths or patterns are skipped and counted.
+- Tracking parameter removal: top-level page loads whose address contains one of 27 tracking parameters (`utm_*`, `gclid`, `fbclid`, `msclkid` and others, each with its source in `lists/tracking-parameters.txt`) are redirected to the address without them, using static redirect rules with `queryTransform`. On by default, with a switch in the settings page; paused sites are not changed. The compiler also collects `$removeparam` rules from the lists (none in the pinned versions).
+- The Malicious Hosts Blocklist (URLhaus) as a separate list for strict blocking (2,481 sites), on by default. It is taken from the upstream `gh-pages` branch and pinned to a commit like the other lists.
+- `pnpm run smoke:strict` and `pnpm run smoke:params`, browser tests of strict blocking (the three choices on the warning page, frames, paused sites, list switches) and of tracking parameter removal.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
@@ -99,7 +109,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.2.1...v0.3.0

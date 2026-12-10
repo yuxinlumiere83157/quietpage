@@ -14,6 +14,7 @@ import {
   normalizeSettings,
   pauseRule,
   reconcile,
+  rulesetStates,
   updateSettings,
 } from '../runtime/settings.js';
 
@@ -63,7 +64,32 @@ describe('settings', () => {
       lists: { anti_ad: true, easylist: true, easylist_china: false },
       pausedOrigins: [],
       customRules: '',
+      allowedSites: [],
+      removeTrackingParams: true,
     });
+  });
+
+  it('keeps the tracking parameter switch and enables its ruleset with it', () => {
+    assert.equal(normalizeSettings({ version: 1 }, LISTS).removeTrackingParams, true, 'on for settings stored before the switch');
+    assert.equal(normalizeSettings({ version: 1, removeTrackingParams: false }, LISTS).removeTrackingParams, false);
+    assert.throws(() => normalizeSettings({ version: 1, removeTrackingParams: 'no' }, LISTS), /must be true or false/);
+    const lists = [...LISTS, { ruleset: 'hosts', defaultEnabled: true, strict: 'strict/hosts.json' }];
+    const settings = { ...defaultSettings(lists), removeTrackingParams: false };
+    const states = rulesetStates(settings, lists, { ruleset: 'tracking_params', params: 27 });
+    assert.deepEqual(states, [['anti_ad', true], ['easylist', true], ['easylist_china', false], ['tracking_params', false]]);
+    assert.ok(!states.some(([ruleset]) => ruleset === 'hosts'), 'lists for strict blocking only have no ruleset');
+    assert.ok(!rulesetStates(settings, lists, null).some(([ruleset]) => ruleset === 'tracking_params'));
+  });
+
+  it('keeps the sites allowed through strict blocking unique and sorted', () => {
+    const settings = normalizeSettings({ version: 1, allowedSites: ['b.test', 'a.test', 'b.test'] }, LISTS);
+    assert.deepEqual(settings.allowedSites, ['a.test', 'b.test']);
+    // Settings stored by versions without strict blocking have none.
+    assert.deepEqual(normalizeSettings({ version: 1 }, LISTS).allowedSites, []);
+    for (const bad of ['https://a.test', 'A.test', 'localhost', 'a..test']) {
+      assert.throws(() => normalizeSettings({ version: 1, allowedSites: [bad] }, LISTS), /Not a site/, bad);
+    }
+    assert.throws(() => normalizeSettings({ version: 1, allowedSites: 'a.test' }, LISTS), /must be an array/);
   });
 
   it('migrates the paused sites of 0.1.0 from its dynamic rules', () => {
@@ -93,8 +119,16 @@ describe('settings', () => {
     assert.deepEqual(rules[0], pauseRule(1, 'https://a.test'));
   });
 
+  it('adds the strict blocking rules after the custom rules, excluding the allowed sites', () => {
+    const settings = { ...defaultSettings(LISTS), customRules: '||ads.test^', allowedSites: ['ok.bad.test'] };
+    const entries = [{ ruleset: 'easylist', hosts: ['bad.test'], excluded: [] }];
+    const rules = dynamicRulesFor(settings, entries, 'chrome-extension://id/blocked.html');
+    assert.deepEqual(rules.map(rule => [rule.id, rule.action.type]), [[10000, 'block'], [20000, 'redirect']]);
+    assert.deepEqual(rules[1].condition.excludedRequestDomains, ['ok.bad.test']);
+  });
+
   it('round-trips through export and import', () => {
-    const settings = { ...defaultSettings(LISTS), pausedOrigins: ['https://a.test'], customRules: '||ads.test^' };
+    const settings = { ...defaultSettings(LISTS), pausedOrigins: ['https://a.test'], customRules: '||ads.test^', allowedSites: ['a.test'] };
     const text = JSON.stringify(exportSettings(settings, '0.2.0'));
     assert.equal(JSON.parse(text).format, EXPORT_FORMAT);
     assert.deepEqual(importSettings(text, LISTS), settings);

@@ -38,8 +38,39 @@ describe('update-lists', () => {
       assert.deepEqual([cmd, ...args], ['git', 'ls-remote', 'https://github.com/o/one.git', 'HEAD']);
       return `${commit('c')}\tHEAD\n`;
     };
-    assert.equal(latestCommit('o/one', run), commit('c'));
-    assert.throws(() => latestCommit('o/one', () => ''), /cannot resolve HEAD/);
+    assert.equal(latestCommit('o/one', undefined, run), commit('c'));
+    assert.throws(() => latestCommit('o/one', undefined, () => ''), /cannot resolve HEAD/);
+    const branchRun = (cmd, args) => {
+      assert.deepEqual(args.slice(-1), ['refs/heads/gh-pages']);
+      return `${commit('d')}\trefs/heads/gh-pages\n`;
+    };
+    assert.equal(latestCommit('o/one', 'gh-pages', branchRun), commit('d'));
+  });
+
+  it('follows the pinned branch', async () => {
+    const raw = (repo, c, path) => `https://raw.githubusercontent.com/${repo}/${c}/${path}`;
+    const snapshotLock = {
+      lists: [
+        { ...lock.lists[0], id: 'main', repository: 'o/hosts', commit: commit('a') },
+        { id: 'pages', name: 'Pages', repository: 'o/hosts', license: 'CC0-1.0', branch: 'gh-pages', commit: commit('b'),
+          strict: true, output: 'pages.txt', files: [{ path: 'hosts.txt', sha256: sha('hosts v1') }] },
+      ],
+    };
+    const resolved = [];
+    const result = await planUpdate(snapshotLock, {
+      resolveCommit: async (repository, branch) => {
+        resolved.push([repository, branch]);
+        return branch === 'gh-pages' ? commit('d') : commit('a');
+      },
+      fetchBytes: async url => {
+        assert.equal(url, raw('o/hosts', commit('d'), 'hosts.txt'));
+        return Buffer.from('hosts v2');
+      },
+    });
+    assert.deepEqual(resolved, [['o/hosts', undefined], ['o/hosts', 'gh-pages']], 'one lookup per repository and branch');
+    assert.deepEqual(result.changed, ['pages']);
+    assert.equal(result.lock.lists[0].commit, commit('a'));
+    assert.equal(result.lock.lists[1].commit, commit('d'));
   });
 
   it('pins a newer commit only when a file changed', async () => {
@@ -177,5 +208,27 @@ describe('update-lists', () => {
     assert.match(summary, /`img\.cdn\.test` on `site\.test`: still needed: Two blocks it with rule 1 and allows it with rule 3\./);
     assert.match(summary, /`gone\.test` on `site\.test`: no list blocks it any more/);
     assert.match(summary, /Version: 0\.1\.0 → 0\.1\.1\./);
+  });
+
+  it('summarises lists used for strict blocking only', () => {
+    const counts = { total: 10, wholeDomainRules: 5, wholeDomainHosts: 1000, typedRules: 1, typedHosts: 2, pathRules: 3, allowRules: 0 };
+    const hostsLock = { lists: [lock.lists[0], { id: 'hosts', name: 'Hosts', repository: 'o/hosts', branch: 'gh-pages', commit: commit('e'), strict: true, files: [] }] };
+    const strictReport = hosts => ({ strict: { sources: [{ name: 'hosts.txt', acceptedLines: hosts, skippedTotal: 0 }], output: { hosts } } });
+    const one = { id: 'one', name: 'One', counts, rules: [], report: { sources: [{ name: 'one.txt', kept: 10, skippedTotal: 0 }] }, strict: { hosts: 5 } };
+    const summary = formatSummary({
+      oldLock: hostsLock,
+      newLock: { lists: [hostsLock.lists[0], { ...hostsLock.lists[1], commit: commit('f') }] },
+      changed: ['hosts'],
+      before: { lists: [one, { id: 'hosts', name: 'Hosts', counts: null, rules: null, report: strictReport(100), strict: { hosts: 100 } }] },
+      after: { lists: [one, { id: 'hosts', name: 'Hosts', counts: null, rules: null, report: strictReport(120), strict: { hosts: 120 } }] },
+      exceptions: [],
+      oldVersion: '0.1.0',
+      newVersion: '0.1.1',
+    });
+    assert.match(summary, /\| All lists \| 10 \|/);
+    assert.doesNotMatch(summary, /\| Hosts \| 10 \|/);
+    assert.match(summary, /### Strict blocking\n\n\| List \| Hosts \|\n\|---\|---\|\n\| One \| 5 \|\n\| Hosts \| 100 → 120 \(\+20\) \|\n/);
+    assert.match(summary, /\| hosts\.txt \| 100 \| 120 \| 0 \| 0 \|/);
+    assert.deepEqual(scopedExceptionStatus([{ name: 'Hosts', rules: null }], [{ initiatorDomain: 'a.test', requestDomain: 'b.test' }])[0].list, null);
   });
 });
