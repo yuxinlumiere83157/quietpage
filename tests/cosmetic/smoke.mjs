@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import http from 'node:http';
 import os from 'node:os';
+import {realpathSync} from 'node:fs';
 import {copyFile, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -29,7 +30,7 @@ const exec = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const fixtureDir = join(repoRoot, 'tests', 'fixtures', 'cosmetic');
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
-const FIXTURE_RULESET = 'fixture_hide';
+export const FIXTURE_RULESET = 'fixture_hide';
 
 const PAGE_NAMES = ['class', 'id', 'attribute', 'complex', 'complex-outside', 'lookalike', 'exception', 'exclusion',
   'site', 'site-first', 'site-second', 'site-only', 'wildcard', 'procedural', 'content', 'inserted-early', 'class-change',
@@ -63,7 +64,8 @@ const SCENARIOS = {
   'wild.example.uk': {page: expect(PAGE_NAMES, GENERIC_HIDDEN), frame: FRAME_HIDES},
 };
 
-async function buildFixtureExtension(work) {
+/** A production build from a host list fixture and the element hiding fixture list. */
+export async function buildFixtureExtension(work) {
   await writeFile(join(work, 'domains.txt'), BLOCKED_HOSTS[0] + '\n');
   await copyFile(join(fixtureDir, 'list.txt'), join(work, 'fixture.txt'));
   const list = (id, name, output, digit) => ({
@@ -137,7 +139,7 @@ async function check(ctl, server, host, expected, label) {
   console.log('PASS', label);
 }
 
-async function setListEnabled(ctl, on) {
+export async function setListEnabled(ctl, on) {
   const id = await ctl.extensionId();
   await ctl.navigate(`chrome-extension://${id}/options.html`);
   const input = `document.querySelector('#lists input[data-ruleset=${FIXTURE_RULESET}]')`;
@@ -185,4 +187,4 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) await main();
