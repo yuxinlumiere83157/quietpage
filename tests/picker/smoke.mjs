@@ -11,6 +11,7 @@
 // - the rule still applies with the list switched off, not while the site is paused, and not
 //   after it is deleted in the options page;
 // - element hiding rules typed into the options page apply, with per-line errors.
+// The page is served with a Content-Security-Policy that allows only its own stylesheet.
 //
 // Usage: node tests/picker/smoke.mjs   (TEST_BROWSER as for the other browser tests)
 import assert from 'node:assert/strict';
@@ -34,7 +35,8 @@ function startServer() {
       res.writeHead(204);
       return res.end();
     }
-    res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+    // Only the page's own stylesheet may load: the picker must not depend on inline <style>.
+    res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "style-src 'nonce-fixture'"});
     res.end(await readFile(fixture));
   });
   return new Promise(resolveServer => server.listen(0, '127.0.0.1', () => resolveServer({
@@ -93,13 +95,17 @@ function pageInput(ctl) {
     const [x1, y1, , , x3, y3] = model.content;
     await click({x: (x1 + x3) / 2, y: (y1 + y3) / 2});
   }
+  async function box(className) {
+    const {model} = await send('DOM.getBoxModel', {nodeId: await pickerNode('class', className)});
+    return {width: model.width, height: model.height};
+  }
   async function text(className) {
     return property(await pickerNode('class', className), 'textContent');
   }
   async function selector() {
     return property(await pickerNode('type', 'text'), 'value');
   }
-  return {click, center, key, press, text, selector};
+  return {click, center, key, press, box, text, selector};
 }
 
 /** Opens the popup for the fixture tab in a second tab and clicks one of its buttons. */
@@ -182,6 +188,9 @@ async function main() {
     await ctl.waitFor("document.querySelector('quietpage-picker') !== null");
     assert.equal(await ctl.evaluate("getComputedStyle(document.querySelector('quietpage-picker')).display"), 'block',
       'page styles do not hide the picker');
+    assert.equal(await ctl.evaluate('window.inlineStylesBlocked'), true, 'the page\'s style-src policy is enforced');
+    const panel = await page.box('panel');
+    assert.ok(panel.width >= 300 && panel.width <= 400, 'panel styled despite the page\'s style-src policy: ' + JSON.stringify(panel));
     await page.click(await page.center('#temporary'));
     await waitForStates(ctl, {...ALL_VISIBLE, temporary: 'hidden'}, 'temporary removal hides the clicked element');
     assert.match(await page.text('panel'), /1/, 'removed count');

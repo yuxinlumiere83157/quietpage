@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Element picker fixture</title>
-<style>
+<style nonce="fixture">
 /* Page styles that would hide or restyle the picker if it were not isolated. */
 quietpage-picker { display: none !important }
 button, input, p { font-size: 40px !important; color: transparent !important }
@@ -16,6 +16,14 @@ body { margin: 0; font: 16px/1.4 sans-serif }
 </div>
 <script>
 window.clicks = 0;
+// Records whether the Content-Security-Policy blocks a <style> element without the nonce.
+window.inlineStylesBlocked = (() => {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = '#temporary { outline: 3px solid red }';
+  const blocked = getComputedStyle(document.querySelector('#temporary')).outlineStyle === 'none';
+  style.remove();
+  return blocked;
+})();
 document.addEventListener('click', () => { window.clicks++; });
 window.states = () => Object.fromEntries([...document.querySelectorAll('[data-name]')]
   .map(element => [element.dataset.name, getComputedStyle(element).display === 'none' ? 'hidden' : 'visible']));
