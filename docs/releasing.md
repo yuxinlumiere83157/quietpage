@@ -39,7 +39,7 @@ When a push to `main` changes `package.json` and the version has no `vX.Y.Z` tag
 - runs the unit tests, the production build and the documentation count check;
 - packages the extension with `scripts/package-candidate.mjs`;
 - creates the annotated tag `vX.Y.Z` on the merge commit;
-- publishes a GitHub release with `quietpage-X.Y.Z.zip`, `.sha256` and `.metadata.json`, using the changelog section as the release notes.
+- publishes a GitHub release with `quietpage-X.Y.Z.zip` for Chrome and `quietpage-X.Y.Z-firefox.zip` for Firefox, each with its `.sha256` and `.metadata.json`, using the changelog section as the release notes.
 
 If any check fails, no tag is created. Fix the problem and re-run the workflow, or push a follow-up change to `package.json`. Pushing a `vX.Y.Z` tag by hand also works: the workflow then checks that the tag matches `package.json` and publishes that tag. A `package.json` change that keeps an already tagged version does not start a release.
 

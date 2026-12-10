@@ -4,7 +4,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. It is a personal project in early development (version 0.5.0).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. A Firefox build is also available, not signed by Mozilla (see [Firefox](#firefox)). It is a personal project in early development (version 0.5.0).
 
 The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina), and the strict blocking hosts from EasyList and the [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter) based on [URLhaus](https://urlhaus.abuse.ch/). The extension itself has no runtime dependencies and makes no network requests of its own.
 
@@ -46,7 +46,7 @@ The block rules and element hiding rules are compiled at build time by a Rust to
 - **Element picker.** From the toolbar popup, pick an element on the current page to hide it on that site from then on. The picker proposes a selector from the element's id, classes or a stable attribute, leaving out names that look generated (hashes, long numbers) and state classes; it can widen the selection to the parent element and narrow it again, shows how many elements the selector matches on the page and previews the result. The selector can also be edited. Saving adds `site##selector` to the custom rules (the page's host name without a leading `www.`), and the rule applies at once. Press Esc to leave without saving.
 - **Temporary removal.** Also from the popup: click elements to remove them from the current page view; they come back when the page is reloaded.
 - **Per-site pause.** Click the toolbar icon to pause or resume filtering for the current site. Pausing applies to the exact origin (scheme, host and port), covers the page and its frames, and persists across browser restarts and updates. The settings page lists the paused sites and can remove them.
-- **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched, and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
+- **Toolbar popup.** Shows the number of blocked requests on the current page (also as the toolbar badge) and the rules that matched (in Chrome; see [Known limitations](#known-limitations) for Firefox), and copies a diagnostics summary (page URL, extension version, enabled lists, matched rules) for bug reports.
 - **Import and export.** List switches, the tracking parameter switch, custom rules, paused sites and always-allowed sites can be exported to a JSON file and imported again.
 - **English and Simplified Chinese** user interface, following the browser language.
 - **MSN** (`www.msn.com`): removes sponsored tiles from the shortcut bar by cleaning the JSON the page reads, and hides sponsored news-feed cards inside the page's shadow DOM.
@@ -65,7 +65,7 @@ Site rules require two independent signals before hiding anything, so ordinary e
 | `scripting` | Registering the content scripts for element hiding and the three site rules, inserting the element hiding styles, and starting the element picker in the current page when you choose it in the popup. |
 | Host access to all sites (`<all_urls>`) | Element hiding runs on every site, so the content script and the inserted styles need access to every page. Chrome also only lets the extension redirect page loads, to the warning page or to the address without tracking parameters, for sites it has access to. |
 
-Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above.
+Chrome shows the host access as "Read and change all your data on all websites". The content script only reads the ids and class names of elements, and only sends them to the extension's own background worker. Quietpage does not collect, store or upload any browsing data, has no analytics and makes no network requests of its own; everything stays in the browser. The build fails if the manifest asks for any permission beyond the ones above. The Firefox build asks for the same permissions; Firefox shows the host access as "Access your data for all websites".
 
 ## Install
 
@@ -79,6 +79,15 @@ To build from source instead, follow [Build](#build) and use `dist/`, or unzip t
 
 To update, quit the browser, replace the files in the same folder with the new release (keep the folder so the extension ID and settings are kept), start the browser and click **Reload** on the Quietpage card. A restart alone can leave the previous static rulesets active. Settings are kept across updates; sites paused with version 0.1.0 are carried over.
 
+### Firefox
+
+`quietpage-X.Y.Z-firefox.zip` is the same extension for Firefox. It is not signed by Mozilla, and release versions of Firefox only install signed add-ons permanently, so there are two ways to use it:
+
+- **Firefox Developer Edition or Nightly**: in `about:config`, set `xpinstall.signatures.required` to `false`. Then open `about:addons`, choose **Install Add-on From File…** in the gear menu and select the ZIP. The add-on stays installed across restarts, and installing a newer ZIP the same way updates it with the settings kept.
+- **Any Firefox, for a try**: open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and select the ZIP. A temporary add-on is removed, with its settings, when Firefox quits.
+
+Element hiding and strict blocking need the access to all websites; if it is turned off in the add-on's **Permissions** tab in `about:addons`, they stop working.
+
 ## Build
 
 Requires Rust (stable), Node.js 24 and pnpm 11.
@@ -87,7 +96,10 @@ Requires Rust (stable), Node.js 24 and pnpm 11.
 node scripts/restore-domains.mjs   # download the pinned lists and verify their SHA-256
 pnpm run build                     # build dist/ and check permissions and size budgets
 pnpm run package:candidate         # deterministic ZIP with .sha256 and metadata in dist-candidate/
+node build.mjs --mode prod --target firefox --lists lists.lock.json   # Firefox build in dist-firefox/
 ```
+
+`node scripts/package-candidate.mjs --target firefox` packages the Firefox build. It has the same files as the Chrome build; only `manifest.json` differs (see [Firefox](docs/architecture.md#firefox)).
 
 Packages are reproducible: `node scripts/check-reproducible.mjs` builds twice from scratch and compares the bytes.
 
@@ -103,9 +115,10 @@ pnpm run smoke:cosmetic  # element hiding: site and generic rules, exceptions, p
 pnpm run smoke:picker    # temporary removal, element picker, saved and typed element hiding rules
 pnpm run smoke:strict    # strict blocking: warning page and its three choices, frames, pause, list switches
 pnpm run smoke:params    # tracking parameters: removed, others kept, pause, settings switch
+pnpm run smoke:firefox   # the Firefox build in Firefox: blocking, element hiding, strict blocking, tracking parameters, pause, picker, restart, update
 ```
 
-CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.
+CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. `smoke:firefox` needs Firefox Developer Edition or Nightly, given in `FIREFOX_BINARY`; CI builds and checks the Firefox package but does not run it in a browser. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.
 
 ## Documentation
 
@@ -127,6 +140,7 @@ CI runs the unit tests, fixture checks, production build and reproducibility che
 - The lists are compiled independently, so a host listed in several lists is stored once per list, and an `@@` exception in one list does not affect the others.
 - The popup shows matched rules only when it is opened from the toolbar button, which grants it access to the current tab.
 - EasyList path rules do not match URLs with an explicit non-default port, as in DNR and ABP generally.
+- Firefox: the package is unsigned (see [Firefox](#firefox)). It has been tested with Firefox Developer Edition 163 on macOS; the manifest allows Firefox 128 and later, but earlier versions have not been tested. The popup shows neither the number of blocked requests nor the matched rules, which Firefox reports only to extensions with its "Read your browsing history" permission (Quietpage does not ask for it), and the toolbar button shows no count.
 - Site rules depend on the current page structure of each site and were checked on desktop pages in English (New Zealand region). Changes on those sites can stop a rule from matching; rules are written so that they then hide nothing rather than the wrong thing.
 - Hidden MSN feed cards keep their grid slot, so an empty cell can remain.
 - Some Amazon AU modules labelled "Sponsored" do not carry both required signals and are not hidden.

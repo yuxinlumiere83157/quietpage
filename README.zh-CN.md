@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。这是一个个人项目，目前处于早期开发阶段（0.5.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。另有 Firefox 版本，未经 Mozilla 签名（见 [Firefox](#firefox)）。这是一个个人项目，目前处于早期开发阶段（0.5.0）。
 
 拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成，严格拦截的主机来自 EasyList 和基于 [URLhaus](https://urlhaus.abuse.ch/) 的 [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter)。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
@@ -49,7 +49,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 - **Trade Me**（`www.trademe.co.nz`）：在 Marketplace 搜索的图库视图中隐藏标有 "Sponsored" 的商品。
 - **Amazon 澳大利亚站**（`www.amazon.com.au`）：在桌面版搜索结果中隐藏赞助商品卡片、赞助轮播和 Sponsored Brands 视频模块。
 - **按网站暂停**：点击工具栏图标，可暂停或恢复当前网站的过滤。暂停只针对精确的源（协议、主机和端口），同时作用于页面及其内嵌框架，浏览器重启和扩展更新后依然有效。设置页列出已暂停的网站，并可将其移除。
-- **工具栏弹窗**：显示当前页面已拦截的请求数（工具栏图标上也会显示）和命中的规则，并可复制诊断信息（页面网址、扩展版本、已开启的列表、命中的规则），方便报告问题。
+- **工具栏弹窗**：显示当前页面已拦截的请求数（工具栏图标上也会显示）和命中的规则（限 Chrome；Firefox 见[已知限制](#已知限制)），并可复制诊断信息（页面网址、扩展版本、已开启的列表、命中的规则），方便报告问题。
 - **导入和导出**：列表开关、跟踪参数开关、自定义规则、已暂停的网站和始终允许的网站可以导出为 JSON 文件，再导入。
 - **界面语言**：英文和简体中文，跟随浏览器语言。
 
@@ -65,7 +65,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 | `scripting` | 注册元素隐藏和三个网站规则的内容脚本，注入元素隐藏样式，并在弹窗中选择元素拾取器时把它启动到当前页面。 |
 | 所有网站的主机权限（`<all_urls>`） | 元素隐藏在所有网站上运行，内容脚本和注入的样式需要访问每个页面。Chrome 也只允许扩展对有访问权限的网站重定向页面加载（转到警告页，或转到去掉跟踪参数的网址）。 |
 
-Chrome 会把这项主机权限显示为"读取和更改您在所有网站上的所有数据"。内容脚本只读取元素的 id 和 class 名称，并且只发送给扩展自己的后台 worker。Quietpage 不收集、不保存也不上传任何浏览数据，没有统计分析，也不会自行发起网络请求，所有处理都在浏览器内完成。如果 manifest 申请了上面以外的任何权限，构建会失败。
+Chrome 会把这项主机权限显示为"读取和更改您在所有网站上的所有数据"。内容脚本只读取元素的 id 和 class 名称，并且只发送给扩展自己的后台 worker。Quietpage 不收集、不保存也不上传任何浏览数据，没有统计分析，也不会自行发起网络请求，所有处理都在浏览器内完成。如果 manifest 申请了上面以外的任何权限，构建会失败。Firefox 版本申请的权限与此相同；Firefox 把这项主机权限显示为“访问您在所有网站的数据”。
 
 ## 安装
 
@@ -79,6 +79,15 @@ Quietpage 没有发布到 Chrome 应用商店，而是以 ZIP 的形式发布在
 
 更新时：先退出浏览器，在同一个文件夹里用新版本替换文件（保留文件夹，扩展 ID 和设置才会保留），然后启动浏览器，在 Quietpage 卡片上点击**重新加载**。只重启浏览器有可能继续使用旧的静态规则集。更新后设置保持不变；0.1.0 版本中暂停的网站会被保留。
 
+### Firefox
+
+`quietpage-X.Y.Z-firefox.zip` 是同一个扩展的 Firefox 版本。它没有经过 Mozilla 签名，而 Firefox 正式版只允许永久安装已签名的附加组件，所以有两种用法：
+
+- **Firefox Developer Edition 或 Nightly**：在 `about:config` 中把 `xpinstall.signatures.required` 设为 `false`，然后打开 `about:addons`，在齿轮菜单中选择**从文件安装附加组件…**，选中这个 ZIP。附加组件在重启后仍然保留；之后用同样的方法安装新版本的 ZIP 即可更新，设置保持不变。
+- **任何 Firefox，临时试用**：打开 `about:debugging#/runtime/this-firefox`，点击**临时载入附加组件…**，选中这个 ZIP。临时附加组件及其设置会在 Firefox 退出时被移除。
+
+元素隐藏和严格拦截需要访问所有网站的权限；如果在 `about:addons` 中该附加组件的**权限**页里关掉了它，这两项功能就不再起作用。
+
 ## 构建
 
 需要 Rust（stable）、Node.js 24 和 pnpm 11。
@@ -87,7 +96,10 @@ Quietpage 没有发布到 Chrome 应用商店，而是以 ZIP 的形式发布在
 node scripts/restore-domains.mjs   # 下载固定版本的名单并校验 SHA-256
 pnpm run build                     # 构建 dist/，并检查权限和体积预算
 pnpm run package:candidate         # 在 dist-candidate/ 生成确定性 ZIP 及 .sha256 和元数据
+node build.mjs --mode prod --target firefox --lists lists.lock.json   # 在 dist-firefox/ 生成 Firefox 版本
 ```
+
+`node scripts/package-candidate.mjs --target firefox` 打包 Firefox 版本。它与 Chrome 版本的文件相同，只有 `manifest.json` 不同（见 [Firefox](docs/architecture.md#firefox)，英文）。
 
 打包结果可复现：`node scripts/check-reproducible.mjs` 会从头构建两次并逐字节比较。
 
@@ -103,9 +115,10 @@ pnpm run smoke:cosmetic  # 元素隐藏：按站点和通用规则、例外、�
 pnpm run smoke:picker    # 临时移除、元素拾取器、保存的和手动输入的元素隐藏规则
 pnpm run smoke:strict    # 严格拦截：警告页及其三个选项、框架、暂停、名单开关
 pnpm run smoke:params    # 跟踪参数：去除、保留其他参数、暂停、设置开关
+pnpm run smoke:firefox   # 在 Firefox 中测试 Firefox 版本：拦截、元素隐藏、严格拦截、跟踪参数、暂停、拾取器、重启、更新
 ```
 
-CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产构建和可复现性检查。浏览器测试默认使用 Microsoft Edge，可以通过 `TEST_BROWSER` 指定其他 Chromium 内核浏览器。站点回放、长时间会话测试、HTTPS 暂停矩阵和性能脚本见 [docs/testing.md](docs/testing.md)（英文）。
+CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产构建和可复现性检查。浏览器测试默认使用 Microsoft Edge，可以通过 `TEST_BROWSER` 指定其他 Chromium 内核浏览器。`smoke:firefox` 需要 Firefox Developer Edition 或 Nightly，路径由 `FIREFOX_BINARY` 指定；CI 会构建并检查 Firefox 包，但不在浏览器中运行它。站点回放、长时间会话测试、HTTPS 暂停矩阵和性能脚本见 [docs/testing.md](docs/testing.md)（英文）。
 
 ## 文档
 
@@ -127,6 +140,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 - 各名单分别编译，同一主机出现在多个名单中时会在每个名单里各存一份，一个名单中的 `@@` 例外不影响其他名单。
 - 只有从工具栏按钮打开弹窗时，它才能访问当前标签页，从而显示命中的规则。
 - EasyList 路径规则匹配不到显式带非默认端口的网址，这与 DNR 和 ABP 的一般行为一致。
+- Firefox：安装包未经签名（见 [Firefox](#firefox)）。已在 macOS 上的 Firefox Developer Edition 163 中测试；manifest 允许 Firefox 128 及以上版本，但更早的版本没有测试过。弹窗既不显示已拦截的请求数，也不显示命中的规则，因为 Firefox 只把这些信息提供给拥有“读取您的浏览历史”权限的扩展（Quietpage 不申请这项权限）；工具栏按钮上也不显示计数。
 - 网站规则依赖各网站当前的页面结构，只在英文（新西兰地区）桌面页面上验证过。网站改版后规则可能失效；规则的写法保证此时什么都不隐藏，而不是隐藏错的内容。
 - 隐藏的 MSN 新闻流卡片会保留其网格位置，因此可能留下空格。
 - Amazon AU 上部分标有 "Sponsored" 的模块不同时具备两个信号，不会被隐藏。
