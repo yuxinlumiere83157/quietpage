@@ -4,19 +4,19 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。另有 Firefox 版本，未经 Mozilla 签名（见 [Firefox](#firefox)）。这是一个个人项目，目前处于早期开发阶段（0.6.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。另有 Firefox 版本，未经 Mozilla 签名（见 [Firefox](#firefox)）。这是一个个人项目，目前处于早期开发阶段（0.6.1）。
 
 拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成，严格拦截的主机来自 EasyList 和基于 [URLhaus](https://urlhaus.abuse.ch/) 的 [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter)。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
 ## 功能
 
-- **网络拦截**：每个拦截名单编译为独立的静态规则集，可在设置页中单独开关。4 个列表共 8,855 条静态规则，默认全部开启。
+- **网络拦截**：每个拦截名单编译为独立的静态规则集，可在设置页中单独开关。4 个列表共 8,857 条静态规则，默认全部开启。
 
   | 列表 | 默认 | 规则数 | 整域名主机 | 限定资源类型的规则 | 主机加路径规则 | 放行规则 |
   |---|---|---|---|---|---|---|
   | anti-AD | 开启 | 205 | 102,495 | 0 | 0 | 0 |
-  | EasyList | 开启 | 1,767 | 49,928 | 12 | 1,655 | 0 |
-  | EasyPrivacy | 开启 | 3,984 | 11,709 | 17 | 3,939 | 0 |
+  | EasyList | 开启 | 1,768 | 50,073 | 12 | 1,655 | 0 |
+  | EasyPrivacy | 开启 | 3,985 | 11,716 | 17 | 3,940 | 0 |
   | EasyList China | 开启 | 2,899 | 5,918 | 7 | 2,880 | 0 |
 
   整域名主机拦截常见资源类型的第三方请求；限定资源类型的规则来自 `||host^$script,third-party` 这类条目，主机加路径规则来自 `||host/ads/` 这类条目。放行规则是范围很窄的例外，用于已确认的误拦，列在 `crates/domain-compiler/scoped-exceptions.json` 中；目前没有。EasyList China 针对中文网站，其中约一半的主机也在 anti-AD 中。不需要的列表可以关闭。
@@ -24,7 +24,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
 
   | 列表 | 通用选择器 | 按站点选择器 | 有专属规则的网站 |
   |---|---|---|---|
-  | EasyList | 13,632 | 17,008 | 8,300 |
+  | EasyList | 13,632 | 17,012 | 8,302 |
   | EasyPrivacy | 2 | 0 | 0 |
   | EasyList China | 799 | 6,356 | 2,205 |
 
@@ -152,7 +152,7 @@ CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产�
 拦截名单在构建时下载，并保留各自的许可证：
 
 - **anti-AD**（[privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)）：MIT License，Copyright (c) 2017-2019 gently。固定在提交 `593d3d7ac36a5c386b24d4f3b88ca0598dc25b52`，SHA-256 `338446d084c43bc841fa103299c5773302eae47419ded35cd31564aa172efdbc`。
-- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `a8fc9d3b3b0bcc27dc5ca38a8299f8c5fb44eab5`，每个名单分片（EasyList 13 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
+- **EasyList** 和 **EasyPrivacy**（[easylist/easylist](https://github.com/easylist/easylist)）：GPL-3.0-or-later 或 CC-BY-SA-3.0-or-later，二选一。署名："The EasyList authors (https://easylist.to/)"，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `5cf066d15c9c4d073be21f80f38262afab767f33`，每个名单分片（EasyList 13 个，EasyPrivacy 13 个）的 SHA-256 逐一记录在 [lists.lock.json](lists.lock.json) 中。
 - **EasyList China**（[easylist/easylistchina](https://github.com/easylist/easylistchina)）：许可证与 EasyList 相同，见[许可证页面](https://easylist.to/pages/licence.html)。固定在提交 `59b2f6605be784ac1bab81dbcce9ae2994ac1f85`，SHA-256 `a9e6bf62413761c101380ccdf4403bc7a77fcdf393915f256cbf9c8dbca7a9d6`。
 - **Malicious Hosts Blocklist**（[curbengh/urlhaus-filter](https://github.com/curbengh/urlhaus-filter)，[malware-filter/urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter) 的镜像）：CC0-1.0 和 MIT License，Copyright (c) 2023 Ming Di Leom。数据来自 abuse.ch 的 [URLhaus](https://urlhaus.abuse.ch/)（CC0）。名单取自 `gh-pages` 分支的 `urlhaus-filter-hosts.txt` 文件。固定在提交 `edf10087efc9c5f5e7a779927b15109409a3b830`，SHA-256 `3e211e183eb09985ca2fcfe0c1801d8d57dd344678f0c6dd4fdfc609bfa978ba`。
 
