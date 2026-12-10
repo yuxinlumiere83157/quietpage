@@ -4,7 +4,9 @@
 // tests/fixtures/picker/page.html on picker.test. Everything is driven through the shipped
 // popup, the picker's own panel (mouse and keyboard events at screen positions) and the
 // options page:
-// - temporary removal hides the clicked element, Esc ends it, a reload brings it back;
+// - temporary removal hides the clicked element; the panel stays where it is when the pointer
+//   reaches it, "Move panel" moves it to the other corner and back, "Done" ends the mode, and a
+//   reload brings the element back;
 // - the picker proposes a selector, widens and narrows it, counts and previews matches, and
 //   saves `picker.test##selector`, which hides at once and after a reload; page click
 //   handlers never see the clicks and page styles do not hide the panel;
@@ -97,7 +99,7 @@ function pageInput(ctl) {
   }
   async function box(className) {
     const {model} = await send('DOM.getBoxModel', {nodeId: await pickerNode('class', className)});
-    return {width: model.width, height: model.height};
+    return {width: model.width, height: model.height, top: model.content[1]};
   }
   async function text(className) {
     return property(await pickerNode('class', className), 'textContent');
@@ -194,7 +196,14 @@ async function main() {
     await page.click(await page.center('#temporary'));
     await waitForStates(ctl, {...ALL_VISIBLE, temporary: 'hidden'}, 'temporary removal hides the clicked element');
     assert.match(await page.text('panel'), /1/, 'removed count');
-    await page.key('Escape', 27);
+    // The buttons are clicked with the mouse, so the panel must not move away from the pointer.
+    const bottom = (await page.box('panel')).top;
+    await page.press('move');
+    const top = (await page.box('panel')).top;
+    assert.ok(top < bottom, `Move panel moves it to the top (${bottom} -> ${top})`);
+    await page.press('move');
+    assert.equal((await page.box('panel')).top, bottom, 'and back');
+    await page.press('close');
     await ctl.waitFor("document.querySelector('quietpage-picker') === null");
     assert.equal(await ctl.evaluate('window.clicks'), 0, 'the page saw no clicks while removing');
     await loadPage(ctl, site);
