@@ -10,6 +10,7 @@ import {
   CUSTOM_ALLOW_PRIORITY,
   CUSTOM_BLOCK_PRIORITY,
   DEFAULT_BLOCK_TYPES,
+  MAX_CUSTOM_HIDING_RULES,
   compileCustomRules,
 } from '../runtime/custom-rules.js';
 
@@ -29,7 +30,7 @@ const SUPPORTED = [
   '||example.com/track?id=$xmlhttprequest',
 ];
 const UNSUPPORTED = [
-  'example.com##.ad',
+  'example.com#@#.ad',
   '/ads[0-9]+/',
   'ad-banner',
   '|https://example.com/ad',
@@ -73,11 +74,11 @@ describe('custom rules', () => {
   });
 
   it('reports each unsupported line with its line number and reason', () => {
-    const text = ['! comment', '[Adblock Plus 2.0]', '', '||ok.example.com^', 'example.com##.ad', '  ||example.com^$domain=a.com  ', '||localhost^'].join('\n');
+    const text = ['! comment', '[Adblock Plus 2.0]', '', '||ok.example.com^', 'example.com#@#.ad', '  ||example.com^$domain=a.com  ', '||localhost^'].join('\n');
     const { rules, errors } = compileCustomRules(text);
     assert.equal(rules.length, 1);
     assert.deepEqual(errors, [
-      { line: 5, text: 'example.com##.ad', code: 'cosmetic', detail: '' },
+      { line: 5, text: 'example.com#@#.ad', code: 'unhide', detail: '' },
       { line: 6, text: '||example.com^$domain=a.com', code: 'domainScoped', detail: 'domain=a.com' },
       { line: 7, text: '||localhost^', code: 'invalidHost', detail: 'localhost' },
     ]);
@@ -89,6 +90,60 @@ describe('custom rules', () => {
       assert.equal(rules.length, 0, line);
       assert.equal(errors.length, 1, line);
     }
+  });
+});
+
+const HIDING = [
+  ['##.ad-banner', [], [], ['.ad-banner']],
+  ['example.com##.promo, div > #top-ad', ['example.com'], [], ['.promo', 'div > #top-ad']],
+  ['Example.com,~Shop.Example.com,amazon.*##.sponsored', ['amazon.*', 'example.com'], ['shop.example.com'], ['.sponsored']],
+  ['~example.com##[data-ad]', [], ['example.com'], ['[data-ad]']],
+  ['example.com##.card:has(> .label-ad)', ['example.com'], [], ['.card:has(> .label-ad)']],
+];
+const HIDING_UNSUPPORTED = [
+  ['example.com#@#.ad', 'unhide', ''],
+  ['example.com#?#.ad:has-text(Ad)', 'procedural', ''],
+  ['example.com##.ad:has-text(Ad)', 'procedural', '.ad:has-text(Ad)'],
+  ['example.com#$#.ad { display: none }', 'scriptlet', ''],
+  ['example.com##+js(nobab)', 'scriptlet', ''],
+  ['example.com##^script:has-text(ad)', 'htmlFilter', ''],
+  ['example.com##.ad { color: red }', 'styleRule', ''],
+  ['example.com##', 'malformed', ''],
+  ['example.com##.ad::before', 'invalidSelector', '.ad::before'],
+  ['example.com##.ok, :unknown', 'invalidSelector', ':unknown'],
+  ['~amazon.*##.ad', 'invalidDomain', '~amazon.*'],
+  ['localhost##.ad', 'invalidDomain', 'localhost'],
+];
+
+describe('custom element hiding rules', () => {
+  it('reads sites, exclusions and selectors', () => {
+    const { hiding, rules, errors } = compileCustomRules(HIDING.map(([line]) => line).join('\n'));
+    assert.deepEqual(errors, []);
+    assert.equal(rules.length, 0);
+    assert.deepEqual(hiding.map(({ include, exclude, selectors }) => [include, exclude, selectors]),
+      HIDING.map(([, include, exclude, selectors]) => [include, exclude, selectors]));
+  });
+
+  it('reports what it cannot apply, per line', () => {
+    for (const [line, code, detail] of HIDING_UNSUPPORTED) {
+      const { hiding, errors } = compileCustomRules(line);
+      assert.equal(hiding.length, 0, line);
+      assert.deepEqual(errors, [{ line: 1, text: line, code, detail }], line);
+    }
+  });
+
+  it('keeps network and element hiding rules apart and drops repeated lines', () => {
+    const { rules, hiding, errors } = compileCustomRules('||ads.example.com^\nexample.com##.ad\nexample.com##.ad\n||example.com/#top');
+    assert.deepEqual(errors, []);
+    assert.equal(rules.length, 2);
+    assert.deepEqual(hiding.map(rule => rule.text), ['example.com##.ad']);
+  });
+
+  it('limits the number of element hiding rules', () => {
+    const lines = Array.from({ length: MAX_CUSTOM_HIDING_RULES + 1 }, (_, i) => `##.ad-${i}`);
+    const { hiding, errors } = compileCustomRules(lines.join('\n'));
+    assert.equal(hiding.length, MAX_CUSTOM_HIDING_RULES);
+    assert.deepEqual(errors.map(error => error.code), ['tooMany']);
   });
 });
 
@@ -137,6 +192,28 @@ describe('custom rules against the domain compiler', () => {
       assert.ok(expected.skipped || line.startsWith('|https'), `compiler compiled ${line}`);
       assert.deepEqual(expected.conditions, [], line);
       assert.equal(compileCustomRules(line).errors.length, 1, line);
+    }
+  });
+
+  it('accepts element hiding rules the compiler compiles, for the same sites', async () => {
+    const input = join(work, 'hiding.txt');
+    const output = join(work, 'hiding.json');
+    const cosmetic = join(work, 'hiding.cosmetic.json');
+    const report = join(work, 'hiding.report.json');
+    await writeFile(input, `[Adblock Plus 2.0]\n||${FILLER}^\n${HIDING.map(([line]) => line).join('\n')}\n` +
+      HIDING_UNSUPPORTED.map(([line]) => line).join('\n') + '\n');
+    await execFileAsync(compiler, ['--report', report, '--cosmetic', cosmetic, input, output], { windowsHide: true });
+    const data = JSON.parse(await readFile(cosmetic, 'utf8'));
+    const { cosmetic: { sources: [source] } } = JSON.parse(await readFile(report, 'utf8'));
+    // Stricter than the compiler: a line with one bad selector in a list is rejected as a
+    // whole (the compiler keeps the valid ones), and `#@#` is only supported in lists.
+    assert.equal(source.hideLines, HIDING.length + 1, 'with the partly valid selector list');
+    assert.equal(source.unhideLines, 1);
+    assert.equal(source.skippedTotal, HIDING_UNSUPPORTED.length - 1, 'every other unsupported line, and the bad selector');
+    for (const [, include, , selectors] of HIDING) {
+      for (const site of include) {
+        for (const css of selectors) assert.ok(data.sites[site]?.hide?.includes(css), `${site}##${css}`);
+      }
     }
   });
 });

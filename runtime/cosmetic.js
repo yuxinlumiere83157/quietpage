@@ -3,11 +3,13 @@
 // The content script (cosmetic-content.js) runs in every http(s) frame and sends the ids and
 // class names it finds, in batches. For each batch this module picks the selectors of the
 // enabled lists that can match, minus the exceptions for the frame's host, and injects them
-// with scripting.insertCSS as user styles, one rule per selector. Nothing is injected when the
-// tab's site is paused. The data is the compiler output (dist/cosmetic/<ruleset>.json); see
+// with scripting.insertCSS as user styles, one rule per selector. The first batch also gets
+// the user's custom element hiding rules for the host, whether or not a list is on. Nothing
+// is injected when the tab's site is paused. The data is the compiler output (dist/cosmetic/<ruleset>.json); see
 // CosmeticRules::hidden_on in crates/domain-compiler/src/cosmetic.rs for the same lookup.
 import { LISTS } from './lists.js';
 import { SETTINGS_KEY, defaultSettings, normalizeSettings, toOrigin } from './settings.js';
+import { compileCustomRules } from './custom-rules.js';
 
 export const MESSAGE_TYPE = 'cosmetic';
 const HIDE_DECLARATION = '{display:none!important}';
@@ -87,6 +89,24 @@ export function genericSelectors(data, context, ids, classes, first) {
   return result;
 }
 
+/**
+ * Selectors of the custom element hiding rules (compileCustomRules().hiding) for a host. A
+ * rule applies when its most specific matching level is a listed site rather than an
+ * exclusion; a rule without sites applies everywhere except its exclusions. Same as
+ * DomainList::applies_to in the compiler.
+ */
+export function customSelectors(hiding, host) {
+  const levels = hostLevels(host).reverse();
+  const applies = rule => {
+    for (const level of levels) {
+      if (rule.exclude.includes(level)) return false;
+      if (levelKeys(level).some(key => rule.include.includes(key))) return true;
+    }
+    return rule.include.length === 0;
+  };
+  return hiding.filter(applies).flatMap(rule => rule.selectors);
+}
+
 /** One rule per selector, so that a selector Chrome rejects drops only its own rule. */
 export function hidingCss(selectors) {
   return [...new Set(selectors)].sort().map(css => css + HIDE_DECLARATION).join('\n');
@@ -123,6 +143,17 @@ export function forgetSettings() {
   settingsPromise = undefined;
 }
 
+/** The custom element hiding rules of the stored text, converted once per change. */
+let customHiding = { text: '', hiding: [] };
+function customHidingRules(text) {
+  if (customHiding.text !== text) customHiding = { text, hiding: compileCustomRules(text).hiding };
+  return customHiding.hiding;
+}
+
+function frameTarget(sender) {
+  return { tabId: sender.tab.id, ...(sender.documentId ? { documentIds: [sender.documentId] } : { frameIds: [sender.frameId] }) };
+}
+
 /**
  * Handles one message from the content script. Resolves to `{ active }`: false tells the
  * content script to stop sending, because no generic rule can apply in its frame.
@@ -140,7 +171,8 @@ export async function handleCosmeticMessage(message, sender, api = chrome, lists
   const first = message.first === true;
   const ids = tokens(message.ids);
   const classes = tokens(message.classes);
-  const selectors = [];
+  // Custom rules apply whichever lists are on.
+  const selectors = first ? customSelectors(customHidingRules(settings.customRules), frameHost) : [];
   let active = false;
   for (const list of enabled) {
     const data = await loadData(list.cosmetic, api);
@@ -150,9 +182,8 @@ export async function handleCosmeticMessage(message, sender, api = chrome, lists
     active ||= Boolean(context?.generic);
   }
   if (selectors.length > 0) {
-    const target = { tabId, ...(sender.documentId ? { documentIds: [sender.documentId] } : { frameIds: [sender.frameId] }) };
     try {
-      await api.scripting.insertCSS({ target, css: hidingCss(selectors), origin: 'USER' });
+      await api.scripting.insertCSS({ target: frameTarget(sender), css: hidingCss(selectors), origin: 'USER' });
     } catch {
       // The document went away (navigation, closed tab) while the message was handled.
       return { active: false };
@@ -160,3 +191,4 @@ export async function handleCosmeticMessage(message, sender, api = chrome, lists
   }
   return { active };
 }
+

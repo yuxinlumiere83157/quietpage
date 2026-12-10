@@ -168,7 +168,7 @@
     "description": "Options section heading"
   },
   "customHelp": {
-    "message": "每行一条 Adblock Plus 网络规则：||example.com^ 或 ||example.com/path，可加 $$third-party 和资源类型（如 $$script,image）。在前面加 @@ 表示例外。以 ! 开头的行是注释。不支持元素隐藏、正则表达式和 domain=。",
+    "message": "每行一条规则。网络规则：||example.com^ 或 ||example.com/path，可加 $$third-party 和资源类型（如 $$script,image）；在前面加 @@ 表示例外。元素隐藏规则：example.com##.banner 在 example.com 及其子域名上隐藏匹配的元素，##.banner 在所有网站上隐藏；多个网站用逗号分隔，用 ~ 排除网站，example.* 表示任意后缀。以 ! 开头的行是注释。不支持正则表达式、domain=、#@# 例外和扩展选择器。",
     "description": "Options help"
   },
   "saveRules": {
@@ -203,9 +203,43 @@
       }
     }
   },
-  "ruleError_cosmetic": {
-    "message": "不支持元素隐藏规则",
+  "ruleError_unhide": {
+    "message": "不支持元素隐藏例外（#@#）",
     "description": "Custom rule error"
+  },
+  "ruleError_procedural": {
+    "message": "不支持扩展选择器",
+    "description": "Custom rule error"
+  },
+  "ruleError_scriptlet": {
+    "message": "不支持脚本注入规则",
+    "description": "Custom rule error"
+  },
+  "ruleError_htmlFilter": {
+    "message": "不支持 HTML 过滤规则",
+    "description": "Custom rule error"
+  },
+  "ruleError_styleRule": {
+    "message": "只支持隐藏，不支持修改样式",
+    "description": "Custom rule error"
+  },
+  "ruleError_invalidSelector": {
+    "message": "不支持的 CSS 选择器：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_invalidDomain": {
+    "message": "网站无效：$DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
   },
   "ruleError_regex": {
     "message": "不支持正则表达式",
@@ -302,7 +336,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "文件包含列表开关、自定义规则和已暂停的站点。导入会全部替换。",
+    "message": "文件包含列表开关、自定义规则（包括元素隐藏规则）和已暂停的站点。导入会全部替换。",
     "description": "Options help"
   },
   "exportSettings": {

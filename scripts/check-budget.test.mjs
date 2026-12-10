@@ -42,6 +42,7 @@ const runtimeFiles = {
   'pause-sync.js': 'export {};',
   'settings.js': "import './pause-sync.js';",
   'custom-rules.js': 'export {};',
+  'selector.js': 'export {};',
   'lists.js': 'export const LISTS = [];',
   'cosmetic.js': 'export {};',
 };
@@ -310,10 +311,10 @@ describe('checkBudget', () => {
         const result = await checkBudget(dir, { sites: multiSites });
         assert.equal(result.ok, true);
         assert.deepEqual(result.errors, []);
-        assert.equal(result.metrics.files, 20);
+        assert.equal(result.metrics.files, 21);
         assert.equal(result.metrics.rules, 4);
         assert.equal(result.metrics.requestDomains, 5);
-        assert.equal(result.metrics.jsFiles, 10);
+        assert.equal(result.metrics.jsFiles, 11);
         assert.equal(result.metrics.cssFiles, 2);
         assert.equal(result.metrics.backgroundEntries, 1);
 
@@ -406,7 +407,7 @@ describe('checkBudget', () => {
     );
   });
 
-  it('enforces 32 KiB background budget, 16 KiB per-site asset budget, and exact background shape', async () => {
+  it('enforces 64 KiB background budget, 16 KiB per-site asset budget, and exact background shape', async () => {
     const sites = [
       { id: 'alpha', origin: 'https://alpha.example', hasJs: true, hasCss: true, hasDnr: false },
     ];
@@ -425,6 +426,7 @@ describe('checkBudget', () => {
         'pause-sync.js': 'b'.repeat(4096),
         'settings.js': 'e'.repeat(8192),
         'custom-rules.js': 'f'.repeat(8192),
+        'selector.js': 'h'.repeat(32768),
         'lists.js': 'g'.repeat(4096),
         'cosmetic.js': '',
         'alpha.js': 'c'.repeat(16384),
@@ -434,11 +436,11 @@ describe('checkBudget', () => {
         // Exact boundary passes
         assert.equal((await checkBudget(dir, { sites })).ok, true);
 
-        // All background modules together > 32 KiB fails
+        // All background modules together > 64 KiB fails
         await writeFile(resolve(dir, 'pause-sync.js'), 'b'.repeat(4097));
         let res = await checkBudget(dir, { sites });
         assert.equal(res.ok, false);
-        assert.ok(res.errors.some((e) => e.includes('32 KiB')));
+        assert.ok(res.errors.some((e) => e.includes('64 KiB')));
         await writeFile(resolve(dir, 'pause-sync.js'), 'b'.repeat(4096));
 
         // Site .js > 16 KiB fails
@@ -546,8 +548,8 @@ describe('checkBudget', () => {
             '--rules-dir',
             rulesDir,
           ]);
-          assert.match(stdout, /files: 12/);
-          assert.match(stdout, /js: 7, css: 2, background: 1/);
+          assert.match(stdout, /files: 13/);
+          assert.match(stdout, /js: 8, css: 2, background: 1/);
 
           // Disabling news makes news.js / news host_permission unexpected -> fails
           await assert.rejects(

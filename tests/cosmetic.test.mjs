@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+  customSelectors,
   forgetSettings,
   genericSelectors,
   handleCosmeticMessage,
@@ -13,6 +14,7 @@ import {
   WILDCARD_SUFFIX_LABELS,
 } from '../runtime/cosmetic.js';
 import { SETTINGS_KEY } from '../runtime/settings.js';
+import { compileCustomRules } from '../runtime/custom-rules.js';
 
 /** Compiler output for one list, in the format of dist/cosmetic/<ruleset>.json. */
 const DATA = {
@@ -165,3 +167,47 @@ test('non-http frames and messages without a tab are ignored', async () => {
   }
   assert.equal(inserted.length, 0);
 });
+
+test('custom hiding rules: sites, subdomains, wildcards and exclusions', () => {
+  const { hiding } = compileCustomRules([
+    '##.everywhere',
+    'news.test##.news',
+    '~m.news.test##.not-mobile',
+    'store.*,~store.de##.store',
+    'news.test,~m.news.test##.desktop',
+    'x.m.news.test##.desktop',
+  ].join('\n'));
+  const on = host => customSelectors(hiding, host).sort();
+  assert.deepEqual(on('other.test'), ['.everywhere', '.not-mobile']);
+  assert.deepEqual(on('www.news.test'), ['.desktop', '.everywhere', '.news', '.not-mobile']);
+  assert.deepEqual(on('a.m.news.test'), ['.everywhere', '.news']);
+  assert.deepEqual(on('x.m.news.test'), ['.desktop', '.everywhere', '.news'], 'a more specific site wins over an exclusion');
+  assert.deepEqual(on('store.co.uk'), ['.everywhere', '.not-mobile', '.store']);
+  assert.deepEqual(on('m.store.de'), ['.everywhere', '.not-mobile']);
+});
+
+test('custom hiding rules apply with the lists off, and not on paused sites', async () => {
+  const customRules = 'news.test##.mine\n||ads.test^';
+  forgetSettings();
+  let { api, inserted } = fakeApi({ settings: settingsWith({ lists: { easylist: false }, customRules }) });
+  assert.deepEqual(await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] },
+    sender('https://www.news.test/'), api, lists()), { active: false });
+  assert.equal(inserted.at(-1).css, '.mine{display:none!important}');
+  assert.equal(inserted.length, 1);
+  await handleCosmeticMessage({ type: 'cosmetic', first: false, ids: [], classes: ['promo'] },
+    sender('https://www.news.test/'), api, lists());
+  assert.equal(inserted.length, 1, 'only with the first message');
+
+  forgetSettings();
+  ({ api, inserted } = fakeApi({ settings: settingsWith({ customRules }) }));
+  await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] }, sender('https://www.news.test/'), api, lists());
+  assert.equal(inserted.at(-1).css, ['.mine', '.news-ad', '[data-ad]'].map(css => css + '{display:none!important}').join('\n'),
+    'together with the list rules');
+
+  forgetSettings();
+  ({ api, inserted } = fakeApi({ settings: settingsWith({ customRules, pausedOrigins: ['https://www.news.test'] }) }));
+  assert.deepEqual(await handleCosmeticMessage({ type: 'cosmetic', first: true, ids: [], classes: [] },
+    sender('https://www.news.test/'), api, lists()), { active: false });
+  assert.equal(inserted.length, 0);
+});
+

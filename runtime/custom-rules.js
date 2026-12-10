@@ -1,4 +1,5 @@
-// Converts user-entered Adblock Plus network rules into dynamic DNR rules.
+// Converts user-entered Adblock Plus rules: network rules into dynamic DNR rules, element
+// hiding rules into data for runtime/cosmetic.js.
 //
 // Block rules accept the same subset as the build-time compiler
 // (crates/domain-compiler) and produce the same conditions:
@@ -11,12 +12,20 @@
 // precedence over all list rules and custom blocks; pausing a site takes precedence
 // over everything.
 //
+// Element hiding rules use the same syntax and validation as the build-time compiler:
+// `##selector` hides on every site, `sites##selector` on the listed sites, where `sites` is a
+// comma-separated list of hosts (subdomains included), `name.*` wildcard sites and `~host`
+// exclusions. Selectors are checked by runtime/selector.js. Exceptions (`#@#`), extended
+// selectors, scriptlets, HTML filters and style injection are not supported.
+//
 // Lines that are not supported are reported with a line number and an error code.
+import { splitSelectorList, validateSelector } from './selector.js';
 
 export const DEFAULT_BLOCK_TYPES = ['image', 'script', 'xmlhttprequest', 'ping', 'media', 'sub_frame'];
 export const CUSTOM_BLOCK_PRIORITY = 1;
 export const CUSTOM_ALLOW_PRIORITY = 3;
 export const MAX_CUSTOM_RULES = 5000;
+export const MAX_CUSTOM_HIDING_RULES = 5000;
 
 const TYPE_OPTIONS = {
   font: 'font',
@@ -38,7 +47,11 @@ const NON_TYPE_OPTIONS = new Set([
   'shide', 'genericblock', 'collapse', '~collapse', 'inline-script', 'inline-font', 'empty',
   'mp4', 'cname',
 ]);
-const COSMETIC_MARKERS = ['##', '#@#', '#?#', '#$#'];
+/** Markers that start the element hiding part of a line, longest first (as in the compiler). */
+const COSMETIC_MARKERS = [
+  ['#@?#', 'procedural'], ['#@$#', 'scriptlet'], ['#@%#', 'scriptlet'], ['#@#', 'unhide'],
+  ['#?#', 'procedural'], ['#$#', 'scriptlet'], ['#%#', 'scriptlet'], ['##', null],
+];
 
 /** Same rules as the compiler's `Domain`: two or more labels of a-z, 0-9 and inner `-`. */
 export function isValidHost(host) {
@@ -141,22 +154,75 @@ function parseCondition(rule) {
   };
 }
 
+/** The first element hiding marker in a line: `{domains, error, body}`, or null. */
+function splitCosmetic(line) {
+  for (let at = line.indexOf('#'); at !== -1; at = line.indexOf('#', at + 1)) {
+    const found = COSMETIC_MARKERS.find(([marker]) => line.startsWith(marker, at));
+    if (found) return { domains: line.slice(0, at), error: found[1], body: line.slice(at + found[0].length).trim() };
+  }
+  return null;
+}
+
+/** `a.test,name.*,~b.a.test` → `{include, exclude}`; throws on anything the compiler would drop. */
+function parseSites(text) {
+  const include = new Set();
+  const exclude = new Set();
+  for (const entry of text.split(',').map(part => part.trim()).filter(Boolean)) {
+    const excluded = entry.startsWith('~');
+    const name = (excluded ? entry.slice(1) : entry).toLowerCase();
+    const wildcard = name.endsWith('.*');
+    if (wildcard ? excluded || !isValidHost(name.slice(0, -2) + '.test') : !isValidHost(name)) {
+      throw new RuleError('invalidDomain', entry);
+    }
+    (excluded ? exclude : include).add(name);
+  }
+  return { include: [...include].sort(), exclude: [...exclude].sort() };
+}
+
+/** Converts one element hiding line (see the top of this file). */
+function parseHiding({ domains, error, body }) {
+  if (error) throw new RuleError(error);
+  if (body.startsWith('+js(')) throw new RuleError('scriptlet');
+  if (body.endsWith('}') && body.includes('{')) throw new RuleError('styleRule');
+  if (body.startsWith('^')) throw new RuleError('htmlFilter');
+  if (body === '') throw new RuleError('malformed');
+  const sites = parseSites(domains);
+  const selectors = [];
+  for (const part of splitSelectorList(body)) {
+    const result = validateSelector(part);
+    if (!result.ok) throw new RuleError(result.reason, part.trim());
+    selectors.push(result.css);
+  }
+  return { ...sites, selectors };
+}
+
 /**
  * Converts the text of the custom rules box.
- * Returns `{rules, sources, errors}`: `rules` are DNR rules without ids, in line order;
- * `sources[i]` is the line that produced `rules[i]`; `errors` are
- * `{line, text, code, detail}` with 1-based line numbers.
+ * Returns `{rules, sources, hiding, errors}`: `rules` are DNR rules without ids, in line
+ * order; `sources[i]` is the line that produced `rules[i]`; `hiding` are the element hiding
+ * rules `{text, include, exclude, selectors}`; `errors` are `{line, text, code, detail}`
+ * with 1-based line numbers.
  */
 export function compileCustomRules(text) {
   const rules = [];
   const sources = [];
+  const hiding = [];
   const errors = [];
   const seen = new Set();
+  const seenHiding = new Set();
   String(text ?? '').split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
     if (line === '' || line.startsWith('!') || line.startsWith('[')) return;
     try {
-      if (COSMETIC_MARKERS.some(marker => line.includes(marker))) throw new RuleError('cosmetic');
+      const cosmetic = splitCosmetic(line);
+      if (cosmetic) {
+        const rule = parseHiding(cosmetic);
+        if (seenHiding.has(line)) return;
+        if (hiding.length >= MAX_CUSTOM_HIDING_RULES) throw new RuleError('tooMany', String(MAX_CUSTOM_HIDING_RULES));
+        seenHiding.add(line);
+        hiding.push({ text: line, ...rule });
+        return;
+      }
       const allow = line.startsWith('@@');
       const { kind, ...condition } = parseCondition(allow ? line.slice(2) : line);
       if (allow && kind === 'host') {
@@ -179,5 +245,5 @@ export function compileCustomRules(text) {
       errors.push({ line: index + 1, text: line, code: error.code, detail: error.detail });
     }
   });
-  return { rules, sources, errors };
+  return { rules, sources, hiding, errors };
 }

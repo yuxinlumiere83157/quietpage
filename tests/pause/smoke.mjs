@@ -538,12 +538,12 @@ async function runSettingsSmoke() {
     await ctl.navigate(options);
     await ctl.waitFor("document.querySelectorAll('#lists input').length === 4");
     await ctl.evaluate(`document.querySelector('#custom').value = ${JSON.stringify(
-      ['! test rules', '||custom-block.test^', '@@||' + BLOCKED_HOSTS[0] + '^', 'example.com##.ad'].join('\n'))};
+      ['! test rules', '||custom-block.test^', '@@||' + BLOCKED_HOSTS[0] + '^', 'example.com#@#.ad'].join('\n'))};
       document.querySelector('#save-rules').click()`);
     await ctl.waitFor("document.querySelector('#rules-status').dataset.state === 'saved'");
     const ruleErrors = await ctl.evaluate("[...document.querySelectorAll('#rule-errors li')].map(li => li.textContent)");
     assert.equal(ruleErrors.length, 1);
-    assert.match(ruleErrors[0], /4.*example\.com##\.ad/);
+    assert.match(ruleErrors[0], /4.*example\.com#@#\.ad/);
     assert.deepEqual(await loadSite(), [BLOCKED_HOSTS[0]], 'custom block and custom allow applied');
     console.log('Custom rules: block, allow over a list rule, per-line error passed');
 

@@ -226,6 +226,7 @@ describe('package-candidate CLI', () => {
         'pause-sync.js',
         'popup.html',
         'popup.js',
+        'selector.js',
         'settings.js',
         'trademe.css',
       ],

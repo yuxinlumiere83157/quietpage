@@ -436,7 +436,7 @@ export function bundleLists(listsTemplate, lists) {
 }
 
 /** Runtime files shared by the background worker, the popup and the options page. */
-const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
+const RUNTIME_MODULES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
 /** Element hiding content script, added when a list has element hiding rules. */
 const COSMETIC_CONTENT_SCRIPT = 'cosmetic-content.js';
 const COSMETIC_DIR = 'cosmetic';
@@ -726,6 +726,7 @@ async function main() {
       'pause-sync.js': bundlePauseSync(pauseSyncTemplate, dynamicSites),
       'settings.js': await read('runtime/settings.js'),
       'custom-rules.js': await read('runtime/custom-rules.js'),
+      'selector.js': await read('runtime/selector.js'),
       'lists.js': bundleLists(listsTemplate, lists),
       'cosmetic.js': await read('runtime/cosmetic.js'),
     };

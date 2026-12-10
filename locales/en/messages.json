@@ -168,7 +168,7 @@
     "description": "Options section heading"
   },
   "customHelp": {
-    "message": "One Adblock Plus network rule per line: ||example.com^ or ||example.com/path, optionally with $$third-party and resource types such as $$script,image. Put @@ in front to make an exception. Lines starting with ! are comments. Element hiding, regular expressions and domain= are not supported.",
+    "message": "One rule per line. Network rules: ||example.com^ or ||example.com/path, optionally with $$third-party and resource types such as $$script,image; put @@ in front to make an exception. Element hiding rules: example.com##.banner hides matching elements on example.com and its subdomains, ##.banner on every site; list several sites with commas, exclude one with ~, and use example.* for any ending. Lines starting with ! are comments. Regular expressions, domain=, #@# exceptions and extended selectors are not supported.",
     "description": "Options help"
   },
   "saveRules": {
@@ -203,9 +203,43 @@
       }
     }
   },
-  "ruleError_cosmetic": {
-    "message": "element hiding rules are not supported",
+  "ruleError_unhide": {
+    "message": "element hiding exceptions (#@#) are not supported",
     "description": "Custom rule error"
+  },
+  "ruleError_procedural": {
+    "message": "extended selectors are not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_scriptlet": {
+    "message": "scriptlets are not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_htmlFilter": {
+    "message": "HTML filters are not supported",
+    "description": "Custom rule error"
+  },
+  "ruleError_styleRule": {
+    "message": "only hiding is supported, not style changes",
+    "description": "Custom rule error"
+  },
+  "ruleError_invalidSelector": {
+    "message": "not a supported CSS selector: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
+  },
+  "ruleError_invalidDomain": {
+    "message": "not a valid site: $DETAIL$",
+    "description": "Custom rule error",
+    "placeholders": {
+      "detail": {
+        "content": "$1"
+      }
+    }
   },
   "ruleError_regex": {
     "message": "regular expressions are not supported",
@@ -302,7 +336,7 @@
     "description": "Options section heading"
   },
   "backupHelp": {
-    "message": "The file holds the list switches, custom rules and paused sites. Importing replaces all of them.",
+    "message": "The file holds the list switches, custom rules (including element hiding rules) and paused sites. Importing replaces all of them.",
     "description": "Options help"
   },
   "exportSettings": {

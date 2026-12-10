@@ -23,14 +23,14 @@ const ALWAYS_FORBIDDEN_MANIFEST_KEYS = [
 const SCRIPT_OR_STYLE_EXTS = new Set(['.js', '.mjs', '.cjs', '.css', '.html', '.htm']);
 const POPUP_MAX_BYTES = 12288;
 const OPTIONS_MAX_BYTES = 16384;
-const RUNTIME_MAX_BYTES = 32768;
+const RUNTIME_MAX_BYTES = 65536;
 const SITE_ASSET_MAX_BYTES = 16384;
 const COSMETIC_SCRIPT_MAX_BYTES = 8192;
 const COSMETIC_DATA_MAX_BYTES = 3 * 1024 * 1024;
 const COSMETIC_SCRIPT = 'cosmetic-content.js';
 const COSMETIC_DATA_RE = /^cosmetic\/([a-z][a-z0-9_]*)\.json$/;
 /** Modules of the background worker; the popup and the options page import them too. */
-export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'lists.js', 'cosmetic.js'];
+export const RUNTIME_FILES = ['background.js', 'pause-sync.js', 'settings.js', 'custom-rules.js', 'selector.js', 'lists.js', 'cosmetic.js'];
 const POPUP_FILES = ['popup.html', 'popup.js'];
 const OPTIONS_FILES = ['options.html', 'options.js'];
 const UI_SHARED_FILES = ['i18n.js'];
@@ -297,7 +297,7 @@ export async function checkBudget(distDir, options = {}) {
     }
     const runtimeBytes = RUNTIME_FILES.reduce((sum, path) => sum + (fileMap.get(path)?.size || 0), 0);
     if (runtimeBytes > RUNTIME_MAX_BYTES) {
-      errors.push(`Background modules exceed 32 KiB budget: ${runtimeBytes} bytes`);
+      errors.push(`Background modules exceed 64 KiB budget: ${runtimeBytes} bytes`);
     }
   }
 
