@@ -99,7 +99,9 @@ jobs:
         run: pnpm run build && node scripts/check-docs-counts.mjs
 
       - name: Package
-        run: node scripts/package-candidate.mjs --out-dir release --name "quietpage-${{ steps.version.outputs.version }}"
+        run: |
+          node scripts/package-candidate.mjs --out-dir release --name "quietpage-${{ steps.version.outputs.version }}"
+          node scripts/package-candidate.mjs --out-dir release --target firefox --name "quietpage-${{ steps.version.outputs.version }}-firefox"
 
       - name: Checksums
         run: |
@@ -136,4 +138,7 @@ jobs:
             --title "Quietpage $VERSION" --notes-file release-notes.md \
             "release/quietpage-$VERSION.zip" \
             "release/quietpage-$VERSION.sha256" \
-            "release/quietpage-$VERSION.metadata.json"
+            "release/quietpage-$VERSION.metadata.json" \
+            "release/quietpage-$VERSION-firefox.zip" \
+            "release/quietpage-$VERSION-firefox.sha256" \
+            "release/quietpage-$VERSION-firefox.metadata.json"

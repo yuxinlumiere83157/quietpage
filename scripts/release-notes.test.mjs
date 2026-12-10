@@ -55,5 +55,7 @@ describe('release-notes', () => {
     assert.ok(info.notes.includes('`quietpage-0.2.0.zip`'));
     assert.ok(info.notes.includes('(see [Install](https://example.test#install))'));
     assert.ok(info.notes.includes('--name quietpage-0.2.0`'));
+    assert.ok(info.notes.includes('`quietpage-0.2.0-firefox.zip`'));
+    assert.ok(info.notes.includes('`--target firefox --name quietpage-0.2.0-firefox`'));
   });
 });

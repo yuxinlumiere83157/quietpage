@@ -45,12 +45,13 @@ export function releaseInfo({ changelog, version, tag, repoUrl = DEFAULT_REPO_UR
     '',
     '### Assets',
     '',
-    `- \`${name}.zip\`: the extension; unzip it to a permanent folder and load it unpacked (see [Install](${repoUrl}#install)).`,
-    `- \`${name}.sha256\`: checksum, verify with \`shasum -a 256 -c ${name}.sha256\`.`,
-    `- \`${name}.metadata.json\`: source commit, input list hashes, per-file hashes and tool versions.`,
+    `- \`${name}.zip\`: the extension for Chrome; unzip it to a permanent folder and load it unpacked (see [Install](${repoUrl}#install)).`,
+    `- \`${name}-firefox.zip\`: the same extension for Firefox, unsigned (see [Firefox](${repoUrl}#firefox)).`,
+    `- \`.sha256\` files: checksums, verify with \`shasum -a 256 -c ${name}.sha256\`.`,
+    `- \`.metadata.json\` files: source commit, input list hashes, per-file hashes and tool versions.`,
     '',
-    `The package is reproducible: building this tag with \`node scripts/restore-domains.mjs\` and ` +
-      `\`node scripts/package-candidate.mjs --name ${name}\` gives the same ZIP bytes.`,
+    `The packages are reproducible: building this tag with \`node scripts/restore-domains.mjs\` and ` +
+      `\`node scripts/package-candidate.mjs --name ${name}\` (and \`--target firefox --name ${name}-firefox\`) gives the same ZIP bytes.`,
     '',
   ].join('\n');
   return { version, prerelease, notes };
