@@ -180,6 +180,17 @@ Result for 0.4.0 against 0.3.1 (2026-12-10, same machine and settings), which ch
 
 Both builds hid all 128 ad slots.
 
+Result for 0.5.0 against 0.4.0 (2026-12-10, same machine and settings), which checks that strict blocking and tracking parameter removal do not slow down page loads that they do not change:
+
+| Metric | 0.4.0 | 0.5.0 | Change |
+|---|---|---|---|
+| Cold start (ms) | 392.7 | 387.3 | -1.4% |
+| Warm navigation (ms) | 9.95 | 9.88 | -0.6% |
+| Long page scroll, total (ms) | 3,982 | 3,981 | -0.0% |
+| Long page scroll, p95 frame (ms) | 17.5 | 17.4 | -0.6% |
+
+Both builds hid all 128 ad slots.
+
 ## Performance (Windows, optional)
 
 The performance scripts compare a browser without the extension against one with the build loaded. Both use the same binary, offline loopback pages and fixed request counts. Runs are interleaved AB/BA and each launch uses a fresh profile. Every navigation is validated against server-side hit counts, so a run with missing or unexpected requests fails instead of producing numbers.
