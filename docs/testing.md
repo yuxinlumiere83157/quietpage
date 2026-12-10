@@ -193,6 +193,17 @@ Result for 0.5.0 against 0.4.0 (2026-12-10, same machine and settings), which ch
 
 Both builds hid all 128 ad slots.
 
+Result for 0.6.0 against 0.5.1 (2026-12-10, same machine and settings), which checks that the Chrome build is not slowed down by the changes made for the Firefox build:
+
+| Metric | 0.5.1 | 0.6.0 | Change |
+|---|---|---|---|
+| Cold start (ms) | 396.4 | 394.8 | -0.4% |
+| Warm navigation (ms) | 10.21 | 10.33 | +1.2% |
+| Long page scroll, total (ms) | 3,985 | 3,984 | -0.0% |
+| Long page scroll, p95 frame (ms) | 17.4 | 17.5 | +0.6% |
+
+Both builds hid all 128 ad slots.
+
 ## Performance (Windows, optional)
 
 The performance scripts compare a browser without the extension against one with the build loaded. Both use the same binary, offline loopback pages and fixed request counts. Runs are interleaved AB/BA and each launch uses a fresh profile. Every navigation is validated against server-side hit counts, so a run with missing or unexpected requests fails instead of producing numbers.
