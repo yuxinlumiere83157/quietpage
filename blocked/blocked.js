@@ -13,10 +13,14 @@ const site = siteOf(blockedUrl);
 const ruleset = new URLSearchParams(location.search).get('list') ?? '';
 $('#url').textContent = blockedUrl;
 $('#list').textContent = LISTS.find(list => list.ruleset === ruleset)?.name ?? ruleset;
-if (!site) {
+// The page is web-accessible so that the redirect can open it, which also lets other sites
+// embed it. Inside a frame it offers no choices, so that a site cannot get them clicked.
+const framed = window.top !== window;
+if (!site || framed) {
   $('#continue').disabled = true;
   $('#always').disabled = true;
 }
+if (framed) $('#back').disabled = true;
 
 function failed(error) {
   $('#status').textContent = t('saveFailed', error.message);
