@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-10
+
+### Fixed
+
+- The panel of the element picker and of temporary removal moved to the other corner of the page whenever the pointer reached it before an element was selected, so its buttons, including "Done" in temporary removal, could not be clicked. The panel now stays in place, and a **Move panel** button moves it.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added
@@ -109,7 +115,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.3.0...v0.3.1

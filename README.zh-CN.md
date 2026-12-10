@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。另有 Firefox 版本，未经 Mozilla 签名（见 [Firefox](#firefox)）。这是一个个人项目，目前处于早期开发阶段（0.5.0）。
+Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativeNetRequest` 规则拦截广告和跟踪请求，用同一批名单里的元素隐藏规则隐藏广告元素，打开已知的恶意或不良网站时显示警告页，去掉所打开页面网址中的跟踪参数，并在少数几个网站上隐藏推广内容。另有 Firefox 版本，未经 Mozilla 签名（见 [Firefox](#firefox)）。这是一个个人项目，目前处于早期开发阶段（0.5.1）。
 
 拦截规则和元素隐藏规则在构建时由一个 Rust 工具从固定版本的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD)、[EasyList、EasyPrivacy](https://easylist.to/) 和 [EasyList China](https://github.com/easylist/easylistchina) 快照编译生成，严格拦截的主机来自 EasyList 和基于 [URLhaus](https://urlhaus.abuse.ch/) 的 [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter)。扩展本身没有运行时依赖，也不会自行发起网络请求。
 
@@ -43,7 +43,7 @@ Quietpage 是一个小型 Chrome 扩展（Manifest V3）：用静态 `declarativ
   - 元素隐藏规则：`example.com##.banner` 作用于该网站及其子域名，`##.banner` 作用于所有网站；多个网站用逗号分隔，支持 `~site` 排除和通配网站（`example.*`）。选择器按与名单编译器相同的标准校验。自定义元素隐藏规则不受名单开关影响，在暂停的网站上不生效。
 
   不支持的行会列出行号和原因。设置页还会单独列出元素隐藏规则，每条都可以删除。
-- **元素拾取器**：在工具栏弹窗中选择当前页面上的一个元素，以后在该网站上隐藏它。拾取器根据元素的 id、class 或稳定的属性生成选择器，跳过看起来是自动生成的名称（哈希值、长数字）和表示状态的 class；可以扩大到父元素、再缩小回来，实时显示选择器在页面上匹配的元素数，并预览隐藏效果，也可以直接编辑选择器。保存后会把 `site##selector` 加入自定义规则（网站取页面的主机名，去掉开头的 `www.`），规则立即生效。按 Esc 退出且不保存。
+- **元素拾取器**：在工具栏弹窗中选择当前页面上的一个元素，以后在该网站上隐藏它。拾取器根据元素的 id、class 或稳定的属性生成选择器，跳过看起来是自动生成的名称（哈希值、长数字）和表示状态的 class；可以扩大到父元素、再缩小回来，实时显示选择器在页面上匹配的元素数，并预览隐藏效果，也可以直接编辑选择器。保存后会把 `site##selector` 加入自定义规则（网站取页面的主机名，去掉开头的 `www.`），规则立即生效。按 Esc 退出且不保存。拾取器的面板位于页面右下角；如果它挡住了要选的元素，点**移动面板**可以把它移到右上角，再点一次移回来。
 - **临时移除**：同样从弹窗启动：点击元素即可把它从当前页面移除，刷新页面后恢复。
 - **MSN**（`www.msn.com`）：清洗页面读取的 JSON，去掉快捷栏中的赞助图标；在页面的 Shadow DOM 中隐藏新闻流里的赞助卡片。
 - **Trade Me**（`www.trademe.co.nz`）：在 Marketplace 搜索的图库视图中隐藏标有 "Sponsored" 的商品。

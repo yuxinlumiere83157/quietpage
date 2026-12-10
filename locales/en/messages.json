@@ -227,6 +227,10 @@
     "message": "Done",
     "description": "Picker button"
   },
+  "pickerMove": {
+    "message": "Move panel",
+    "description": "Picker: moves the panel to the other corner of the page"
+  },
   "pickerInvalid": {
     "message": "Not a valid selector.",
     "description": "Picker status"
