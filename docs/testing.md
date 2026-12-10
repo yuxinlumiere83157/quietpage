@@ -163,6 +163,17 @@ Result for 0.3.0 against 0.2.1 (2026-12-10, macOS on Apple silicon, Chrome 158, 
 
 0.3.0 hid all 128 ad slots of the long page, 0.2.1 none. A first version of the element hiding content script, with a `MutationObserver` active while the page was parsed, measured +36% on warm navigation; [Element hiding](architecture.md#element-hiding) describes what changed. Absolute times depend on the machine.
 
+Result for 0.4.0 against 0.3.1 (2026-12-10, same machine and settings), which checks that the element picker costs nothing while it is not used:
+
+| Metric | 0.3.1 | 0.4.0 | Change |
+|---|---|---|---|
+| Cold start (ms) | 384.1 | 388.7 | +1.2% |
+| Warm navigation (ms) | 10.00 | 9.86 | -1.4% |
+| Long page scroll, total (ms) | 3,982 | 3,981 | -0.0% |
+| Long page scroll, p95 frame (ms) | 17.45 | 17.35 | -0.6% |
+
+Both builds hid all 128 ad slots.
+
 ## Performance (Windows, optional)
 
 The performance scripts compare a browser without the extension against one with the build loaded. Both use the same binary, offline loopback pages and fixed request counts. Runs are interleaved AB/BA and each launch uses a fresh profile. Every navigation is validated against server-side hit counts, so a run with missing or unexpected requests fails instead of producing numbers.
