@@ -101,6 +101,8 @@ pnpm run smoke:settings  # settings page and popup: lists, custom rules, paused 
 pnpm run smoke:upgrade   # in-place upgrade from v0.1.0 keeps paused sites and list switches
 pnpm run smoke:cosmetic  # element hiding: site and generic rules, exceptions, pause, list switches
 pnpm run smoke:picker    # temporary removal, element picker, saved and typed element hiding rules
+pnpm run smoke:strict    # strict blocking: warning page and its three choices, frames, pause, list switches
+pnpm run smoke:params    # tracking parameters: removed, others kept, pause, settings switch
 ```
 
 CI runs the unit tests, fixture checks, production build and reproducibility check on Ubuntu, macOS and Windows. Browser tests use Microsoft Edge by default; set `TEST_BROWSER` to another Chromium-based browser if needed. See [docs/testing.md](docs/testing.md) for site replays, long-session tests, the HTTPS pause matrix and performance scripts.

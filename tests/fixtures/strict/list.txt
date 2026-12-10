@@ -1,0 +1,12 @@
+[Adblock Plus 2.0]
+! Title: Strict blocking and tracking parameter fixture
+! Whole-site block, with an exception for one subdomain.
+||doc-blocked.test^$document
+@@||ok.doc-blocked.test^$document
+! Skipped: strict blocking works on whole sites only.
+||doc-path.test/landing$document
+! An ordinary network rule, so that the list also has a ruleset.
+||ads.fixture.test^
+! Tracking parameters: one compiled, one skipped (regular expression).
+$removeparam=qp_fixture
+$removeparam=/^qp_regex/

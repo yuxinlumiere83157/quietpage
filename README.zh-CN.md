@@ -101,6 +101,8 @@ pnpm run smoke:settings  # 设置页和弹窗：列表开关、自定义规则�
 pnpm run smoke:upgrade   # 从 v0.1.0 原地升级后保留已暂停网站和列表开关
 pnpm run smoke:cosmetic  # 元素隐藏：按站点和通用规则、例外、暂停、列表开关
 pnpm run smoke:picker    # 临时移除、元素拾取器、保存的和手动输入的元素隐藏规则
+pnpm run smoke:strict    # 严格拦截：警告页及其三个选项、框架、暂停、名单开关
+pnpm run smoke:params    # 跟踪参数：去除、保留其他参数、暂停、设置开关
 ```
 
 CI 在 Ubuntu、macOS 和 Windows 上运行单元测试、夹具检查、生产构建和可复现性检查。浏览器测试默认使用 Microsoft Edge，可以通过 `TEST_BROWSER` 指定其他 Chromium 内核浏览器。站点回放、长时间会话测试、HTTPS 暂停矩阵和性能脚本见 [docs/testing.md](docs/testing.md)（英文）。
