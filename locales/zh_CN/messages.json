@@ -83,6 +83,10 @@
     "message": "从工具栏按钮打开弹窗时才会显示命中的规则。",
     "description": "Popup: getMatchedRules not allowed"
   },
+  "matchesNotReported": {
+    "message": "这个浏览器不向 Quietpage 报告命中的规则，所以这里不显示。",
+    "description": "Popup: the browser has no getMatchedRules (Firefox without the feedback permission)"
+  },
   "matchPause": {
     "message": "已暂停的站点",
     "description": "Matched rule description"

@@ -83,6 +83,10 @@
     "message": "Matched rules are shown when this popup is opened from the toolbar button.",
     "description": "Popup: getMatchedRules not allowed"
   },
+  "matchesNotReported": {
+    "message": "This browser does not report matched rules to Quietpage, so they are not shown.",
+    "description": "Popup: the browser has no getMatchedRules (Firefox without the feedback permission)"
+  },
   "matchPause": {
     "message": "Paused site",
     "description": "Matched rule description"
