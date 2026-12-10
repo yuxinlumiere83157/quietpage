@@ -100,6 +100,7 @@ pub fn compile_with_report(
             ..OutputReport::from_rules(&rules)
         },
         cosmetic: None,
+        strict: None,
     };
     Ok(Compilation { rules, report })
 }

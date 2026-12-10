@@ -1,8 +1,10 @@
 //! Command-line entry point: argument parsing and file I/O only.
 
 use domain_compiler::{
-    CompileError, SourceText, compile_cosmetic, compile_with_report, parse_scoped_exceptions,
+    CompileError, SourceText, StrictReport, compile_cosmetic, compile_strict, compile_with_report,
+    parse_scoped_exceptions,
 };
+use serde::Serialize;
 use std::{
     ffi::OsString,
     fs,
@@ -10,15 +12,27 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "usage: domain-compiler [--exceptions PATH] [--report PATH] [--cosmetic PATH] INPUT [INPUT...] OUTPUT";
+const USAGE: &str = "usage: domain-compiler [--exceptions PATH] [--report PATH] [--cosmetic PATH] [--strict PATH] INPUT [INPUT...] OUTPUT
+       domain-compiler --no-network [--hosts] --strict PATH [--report PATH] INPUT [INPUT...]";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     exceptions: Option<PathBuf>,
     report: Option<PathBuf>,
     cosmetic: Option<PathBuf>,
+    strict: Option<PathBuf>,
+    /// Every host of a non-ABP input is a strict blocking host.
+    hosts: bool,
     inputs: Vec<PathBuf>,
-    output: PathBuf,
+    /// The static ruleset; `None` with `--no-network`.
+    output: Option<PathBuf>,
+}
+
+/// The report of a `--no-network` run.
+#[derive(Serialize)]
+struct NavigationReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strict: Option<StrictReport>,
 }
 
 /// Stores the value following `flag` into `slot`, rejecting a missing value or a repeat.
@@ -40,6 +54,9 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
     let mut exceptions = None;
     let mut report = None;
     let mut cosmetic = None;
+    let mut strict = None;
+    let mut hosts = false;
+    let mut no_network = false;
     let mut positional = Vec::new();
     while let Some(arg) = raw.next() {
         if arg == "--exceptions" {
@@ -48,12 +65,29 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
             take_path("--report", &mut report, &mut raw)?;
         } else if arg == "--cosmetic" {
             take_path("--cosmetic", &mut cosmetic, &mut raw)?;
+        } else if arg == "--strict" {
+            take_path("--strict", &mut strict, &mut raw)?;
+        } else if arg == "--hosts" {
+            hosts = true;
+        } else if arg == "--no-network" {
+            no_network = true;
         } else {
             positional.push(PathBuf::from(arg));
         }
     }
     let usage = || CompileError::Usage(USAGE.to_owned());
-    let output = positional.pop().ok_or_else(usage)?;
+    let output = if no_network {
+        // Only the navigation data: no static ruleset, nothing that belongs to one.
+        if strict.is_none() || cosmetic.is_some() || exceptions.is_some() {
+            return Err(usage());
+        }
+        None
+    } else {
+        if hosts {
+            return Err(usage());
+        }
+        Some(positional.pop().ok_or_else(usage)?)
+    };
     if positional.is_empty() {
         return Err(usage());
     }
@@ -61,6 +95,8 @@ fn parse_args(mut raw: impl Iterator<Item = OsString>) -> Result<Args, CompileEr
         exceptions,
         report,
         cosmetic,
+        strict,
+        hosts,
         inputs: positional,
         output,
     })
@@ -123,13 +159,41 @@ fn run() -> Result<(), CompileError> {
         .map(|(name, text)| SourceText::new(name, text))
         .collect();
 
+    let serialize = |error| CompileError::Serialize { error };
+    let strict = args.strict.as_ref().map(|path| {
+        let strict = compile_strict(&sources, args.hosts);
+        (path, strict)
+    });
+    if let Some((path, strict)) = &strict {
+        let mut bytes = serde_json::to_vec(&strict.rules).map_err(serialize)?;
+        bytes.push(b'\n');
+        write_atomically(path, &bytes)?;
+        println!(
+            "Compiled {} strict blocking hosts",
+            strict.rules.hosts.len()
+        );
+    }
+    let strict_report = strict.map(|(_, strict)| strict.report);
+
+    let Some(output) = &args.output else {
+        if let Some(path) = &args.report {
+            let report = NavigationReport {
+                strict: strict_report,
+            };
+            let mut bytes = serde_json::to_vec_pretty(&report).map_err(serialize)?;
+            bytes.push(b'\n');
+            write_atomically(path, &bytes)?;
+        }
+        return Ok(());
+    };
+
     let exceptions = match &args.exceptions {
         Some(path) => parse_scoped_exceptions(&display_name(path), &read(path)?)?,
         None => Vec::new(),
     };
 
     let mut compiled = compile_with_report(&sources, &exceptions)?;
-    let serialize = |error| CompileError::Serialize { error };
+    compiled.report.strict = strict_report;
     if let Some(path) = &args.cosmetic {
         let cosmetic = compile_cosmetic(&sources);
         let mut bytes = serde_json::to_vec(&cosmetic.rules).map_err(serialize)?;
@@ -142,7 +206,7 @@ fn run() -> Result<(), CompileError> {
         compiled.report.cosmetic = Some(cosmetic.report);
     }
     write(
-        &args.output,
+        output,
         &serde_json::to_vec(&compiled.rules).map_err(serialize)?,
     )?;
     println!("Compiled {} static rules", compiled.rules.len());
@@ -194,11 +258,24 @@ mod tests {
                 exceptions: Some("e.json".into()),
                 report: Some("r.json".into()),
                 cosmetic: Some("c.json".into()),
+                strict: None,
+                hosts: false,
                 inputs: vec!["a.txt".into(), "b.txt".into()],
-                output: "out.json".into(),
+                output: Some("out.json".into()),
             }
         );
         assert_eq!(args(&["a.txt", "out.json"]).unwrap().report, None);
+    }
+
+    #[test]
+    fn parses_navigation_only_runs() {
+        let parsed = args(&["--no-network", "--hosts", "--strict", "s.json", "hosts.txt"]).unwrap();
+        assert_eq!(parsed.output, None);
+        assert!(parsed.hosts);
+        assert_eq!(parsed.inputs, [PathBuf::from("hosts.txt")]);
+        let with_network = args(&["--strict", "s.json", "a.txt", "out.json"]).unwrap();
+        assert_eq!(with_network.output, Some("out.json".into()));
+        assert!(!with_network.hosts);
     }
 
     #[test]
@@ -216,6 +293,17 @@ mod tests {
                 "a.txt",
                 "out.json",
             ][..],
+            &["--no-network", "a.txt"][..],
+            &["--no-network", "--strict", "s.json"][..],
+            &[
+                "--no-network",
+                "--strict",
+                "s.json",
+                "--cosmetic",
+                "c.json",
+                "a.txt",
+            ][..],
+            &["--hosts", "--strict", "s.json", "a.txt", "out.json"][..],
         ] {
             assert!(matches!(args(bad), Err(CompileError::Usage(_))), "{bad:?}");
         }

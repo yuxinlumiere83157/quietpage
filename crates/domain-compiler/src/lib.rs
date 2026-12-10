@@ -38,6 +38,7 @@ mod report;
 mod selector;
 mod skip;
 mod source;
+mod strict;
 
 #[cfg(test)]
 mod tests;
@@ -60,4 +61,8 @@ pub use report::{CompileReport, OutputReport, PathReport, SourceReport, TypedRep
 pub use skip::{SkipCounts, SkipReason};
 pub use source::{
     ListSource, ParsedSource, SourceKind, SourceStats, SourceText, detect_source, parse_source,
+};
+pub use strict::{
+    StrictCompilation, StrictFormat, StrictHosts, StrictOutputReport, StrictReport,
+    StrictSourceReport, compile_strict,
 };
