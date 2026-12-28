@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, it, before, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   CUSTOM_ALLOW_PRIORITY,
@@ -13,9 +12,9 @@ import {
   MAX_CUSTOM_HIDING_RULES,
   compileCustomRules,
 } from '../runtime/custom-rules.js';
+import { buildCompiler } from './compiler.mjs';
 
 const execFileAsync = promisify(execFile);
-const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FILLER = 'quietpage-filler.test';
 
 const SUPPORTED = [
@@ -153,12 +152,7 @@ describe('custom rules against the domain compiler', () => {
 
   before(async () => {
     work = await mkdtemp(join(tmpdir(), 'quietpage-custom-rules-'));
-    await execFileAsync('cargo', ['build', '--quiet', '--locked', '-p', 'domain-compiler'], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, CARGO_NET_OFFLINE: 'true' },
-      windowsHide: true,
-    });
-    compiler = resolve(REPO_ROOT, 'target', 'debug', process.platform === 'win32' ? 'domain-compiler.exe' : 'domain-compiler');
+    compiler = await buildCompiler(work);
   });
   after(() => rm(work, { recursive: true, force: true }));
 

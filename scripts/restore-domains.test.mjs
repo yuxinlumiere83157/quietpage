@@ -15,6 +15,7 @@ import {
   EASYLIST_PARTS,
   LISTS_LOCK,
   deliverFilesSafely,
+  downloadBytes,
   fetchAndVerifySnapshots,
   main,
   restoreDomains,
@@ -646,5 +647,37 @@ describe('restore-domains atomic delivery', () => {
     ]);
     files['https://raw.test/o/abp/' + 'b'.repeat(40) + '/x/two.txt'] = 'tampered\n';
     await assert.rejects(fetchAndVerifySnapshots({ lock, fetchBytes, rawBase: 'https://raw.test' }), /Snapshot digest mismatch for x\/two\.txt/);
+  });
+});
+
+describe('downloadBytes', () => {
+  const failing = (errors) => {
+    const calls = [];
+    const request = async (url) => {
+      calls.push(url);
+      const error = errors[calls.length - 1];
+      if (error) throw error;
+      return Buffer.from('ok');
+    };
+    return { calls, request };
+  };
+  const status = (statusCode) => Object.assign(new Error(`Download failed (${statusCode})`), { statusCode });
+
+  it('tries again after a 503, a 429 and a network error', async () => {
+    const { calls, request } = failing([status(503), status(429), new Error('socket hang up')]);
+    assert.equal((await downloadBytes('https://raw.test/a', { delayMs: 1, request })).toString(), 'ok');
+    assert.equal(calls.length, 4);
+  });
+
+  it('gives up after the last attempt', async () => {
+    const { calls, request } = failing(Array(9).fill(status(503)));
+    await assert.rejects(downloadBytes('https://raw.test/a', { attempts: 3, delayMs: 1, request }), /503/);
+    assert.equal(calls.length, 3);
+  });
+
+  it('does not repeat a request the server refuses', async () => {
+    const { calls, request } = failing([status(404)]);
+    await assert.rejects(downloadBytes('https://raw.test/a', { delayMs: 1, request }), /404/);
+    assert.equal(calls.length, 1);
   });
 });
