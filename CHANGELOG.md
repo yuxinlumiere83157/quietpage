@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-28
+
+### Changed
+
+- Updated the block lists: anti-AD to `87ecaab`, EasyList to `bc70acb`, EasyPrivacy to `bc70acb`, EasyList China to `ccb5efd`, Malicious Hosts Blocklist (URLhaus) to `66656f8` (8,910 rules).
+
 ### Fixed
 
 - The scheduled weekly list refresh found and checked new list versions but skipped its pull request, so the lists stayed at their 10 December versions. It now opens the pull request on scheduled runs, as it already did when started by hand.
@@ -138,7 +144,8 @@ First public version.
 - CI on Ubuntu, macOS and Windows.
 - Sanitized site fixtures, offline browser replays, smoke tests, long-session and performance harnesses.
 
-[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/yuxinlumiere83157/quietpage/compare/v0.5.0...v0.5.1
