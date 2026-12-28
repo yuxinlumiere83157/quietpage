@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { copyFile, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import https from 'node:https';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { findList, rawFileUrl, readLock } from './lists-lock.mjs';
@@ -36,7 +37,7 @@ Options:
   -h, --help        Show this help`);
 }
 
-export function downloadBytes(url, redirectsLeft = 5) {
+function requestBytes(url, redirectsLeft = 5) {
   return new Promise((resolvePromise, reject) => {
     const req = https.get(
       url,
@@ -50,11 +51,11 @@ export function downloadBytes(url, redirectsLeft = 5) {
         ) {
           res.resume();
           if (redirectsLeft <= 0) return reject(new Error('Too many redirects: ' + url));
-          return resolvePromise(downloadBytes(new URL(res.headers.location, url).href, redirectsLeft - 1));
+          return resolvePromise(requestBytes(new URL(res.headers.location, url).href, redirectsLeft - 1));
         }
         if (res.statusCode !== 200) {
           res.resume();
-          return reject(new Error(`Download failed (${res.statusCode}): ${url}`));
+          return reject(Object.assign(new Error(`Download failed (${res.statusCode}): ${url}`), { statusCode: res.statusCode }));
         }
         const chunks = [];
         res.on('data', (chunk) => chunks.push(chunk));
@@ -65,6 +66,19 @@ export function downloadBytes(url, redirectsLeft = 5) {
     req.on('timeout', () => req.destroy(new Error('Download timed out: ' + url)));
     req.on('error', reject);
   });
+}
+
+/** Downloads `url`, trying again after network errors and answers such as 429 or 503. */
+export async function downloadBytes(url, { attempts = 4, delayMs = 2000, request = requestBytes } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await request(url);
+    } catch (error) {
+      const permanent = error.statusCode !== undefined && error.statusCode !== 429 && error.statusCode < 500;
+      if (permanent || attempt >= attempts) throw error;
+      await delay(delayMs * 2 ** (attempt - 1));
+    }
+  }
 }
 
 export function verifySha256(bytes, expected, label) {

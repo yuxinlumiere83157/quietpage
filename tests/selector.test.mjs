@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { splitSelectorList, validateSelector, validateSelectors } from '../runtime/selector.js';
+import { buildCompiler } from './compiler.mjs';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -111,12 +112,7 @@ describe('selector validation against the domain compiler', () => {
 
   before(async () => {
     work = await mkdtemp(join(tmpdir(), 'quietpage-selector-'));
-    await execFileAsync('cargo', ['build', '--quiet', '--locked', '-p', 'domain-compiler'], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, CARGO_NET_OFFLINE: 'true' },
-      windowsHide: true,
-    });
-    compiler = resolve(REPO_ROOT, 'target', 'debug', process.platform === 'win32' ? 'domain-compiler.exe' : 'domain-compiler');
+    compiler = await buildCompiler(work);
   });
   after(() => rm(work, { recursive: true, force: true }));
 
