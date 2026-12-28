@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The scheduled weekly list refresh found and checked new list versions but skipped its pull request, so the lists stayed at their 10 December versions. It now opens the pull request on scheduled runs, as it already did when started by hand.
+
 ## [0.6.1] - 2026-12-10
 
 ### Changed
