@@ -81,7 +81,11 @@ jobs:
 
       - name: Open or update the pull request
         id: pr
-        if: steps.update.outputs.changed == 'true' && inputs.open_pull_request != false
+        # A scheduled run has no inputs: an empty input equals false in an expression, so the
+        # input is only read when the workflow was started by hand.
+        if: >-
+          steps.update.outputs.changed == 'true' &&
+          (github.event_name != 'workflow_dispatch' || inputs.open_pull_request)
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.update.outputs.version }}
