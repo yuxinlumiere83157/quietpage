@@ -4,27 +4,27 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. A Firefox build is also available, not signed by Mozilla (see [Firefox](#firefox)). It is a personal project, now in maintenance: the block lists refresh automatically every week (version 0.6.2).
+Quietpage is a small Chrome extension (Manifest V3) that blocks ad and tracking requests with static `declarativeNetRequest` rules, hides ad elements with the element hiding rules of the same lists, shows a warning page instead of known malicious or unwanted sites, removes tracking parameters from the addresses of pages you open, and hides promoted listings on a few specific sites. A Firefox build is also available, not signed by Mozilla (see [Firefox](#firefox)). It is a personal project, now in maintenance: the block lists refresh automatically every week (version 0.6.3).
 
 The block rules and element hiding rules are compiled at build time by a Rust tool from pinned snapshots of [anti-AD](https://github.com/privacy-protection-tools/anti-AD), [EasyList, EasyPrivacy](https://easylist.to/) and [EasyList China](https://github.com/easylist/easylistchina), and the strict blocking hosts from EasyList and the [Malicious Hosts Blocklist](https://gitlab.com/malware-filter/urlhaus-filter) based on [URLhaus](https://urlhaus.abuse.ch/). The extension itself has no runtime dependencies and makes no network requests of its own.
 
 ## Features
 
-- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,910 static rules in 4 lists, all on by default.
+- **Network blocking.** Each block list is compiled into its own static ruleset and can be switched on or off in the settings page: 8,913 static rules in 4 lists, all on by default.
 
   | List | Default | Rules | Whole-domain hosts | Rules restricted to resource types | Host-and-path rules | Allow rules |
   |---|---|---|---|---|---|---|
   | anti-AD | on | 211 | 105,472 | 0 | 0 | 0 |
-  | EasyList | on | 1,778 | 53,813 | 12 | 1,658 | 0 |
-  | EasyPrivacy | on | 4,019 | 11,890 | 17 | 3,974 | 0 |
-  | EasyList China | on | 2,902 | 5,705 | 7 | 2,883 | 0 |
+  | EasyList | on | 1,780 | 53,973 | 12 | 1,660 | 0 |
+  | EasyPrivacy | on | 4,020 | 11,894 | 17 | 3,975 | 0 |
+  | EasyList China | on | 2,902 | 5,710 | 7 | 2,883 | 0 |
 
   Whole-domain hosts are blocked for third-party requests of the common resource types; rules restricted to resource types come from entries such as `||host^$script,third-party`, and host-and-path rules from entries such as `||host/ads/`. Allow rules are narrowly scoped exceptions for documented false positives, listed in `crates/domain-compiler/scoped-exceptions.json`; there are none at present. EasyList China targets Chinese-language sites; about half of its hosts are also in anti-AD. Lists you do not need can be switched off.
 - **Element hiding.** The `##` rules of EasyList, EasyPrivacy and EasyList China hide leftover ad elements and empty ad slots on all sites. The selectors are validated at build time, and each page only gets the selectors that can match it: the content script reports the ids and class names on the page, and the background worker injects the matching rules as a user stylesheet. Site rules for wildcard sites (`example.*`) and site exceptions (`#@#`, `~site`, `$generichide`, `$elemhide`, `$document`) are applied. A list's switch turns its network rules and its element hiding rules on or off together, and a paused site gets no element hiding.
 
   | List | Generic selectors | Site-specific selectors | Sites with own rules |
   |---|---|---|---|
-  | EasyList | 13,632 | 17,348 | 8,447 |
+  | EasyList | 13,632 | 17,369 | 8,448 |
   | EasyPrivacy | 2 | 0 | 0 |
   | EasyList China | 790 | 6,361 | 2,206 |
 
@@ -34,7 +34,7 @@ The block rules and element hiding rules are compiled at build time by a Rust to
   | List | Default | Sites |
   |---|---|---|
   | EasyList | on | 541 |
-  | Malicious Hosts Blocklist (URLhaus) | on | 3,082 |
+  | Malicious Hosts Blocklist (URLhaus) | on | 3,095 |
 
   The EasyList sites come from its `||host^$document` rules, which block whole sites; EasyList's switch turns them on and off together with its other rules. The Malicious Hosts Blocklist lists hosts that served malware according to [URLhaus](https://urlhaus.abuse.ch/), without popular domains, and has its own switch. A listed site's subdomains are blocked too, and `@@||host^$document` exceptions are applied. `$document` rules with a path or a wildcard pattern are skipped; the build report counts them.
 - **Tracking parameters.** Opening a page whose address contains common tracking parameters, such as `utm_source`, `gclid` or `fbclid`, loads it without them; other parameters are kept. The 27 parameters are listed in [lists/tracking-parameters.txt](lists/tracking-parameters.txt) with the documentation that defines each of them. `$removeparam` rules in the pinned lists would be added at build time, but those lists have none at present. Only the addresses of top-level page loads are changed, not links or the requests a page makes, and paused sites are left alone. On by default; the settings page has a switch.
@@ -152,8 +152,8 @@ The code in this repository is released under the [MIT License](LICENSE).
 The block lists are downloaded at build time and keep their own licences:
 
 - **anti-AD** ([privacy-protection-tools/anti-AD](https://github.com/privacy-protection-tools/anti-AD)): MIT License, Copyright (c) 2017-2019 gently. Pinned to commit `87ecaab199af369ead068829dae9f2e950e86365`, SHA-256 `c764cb0984894d531165bc108599c705de2df9957a169c0127671ac03d88e3bf`.
-- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `bc70acb8beb16405a8753f5211d278da03c89525`; the SHA-256 of each list part (13 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
-- **EasyList China** ([easylist/easylistchina](https://github.com/easylist/easylistchina)): same licence as EasyList, see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `ccb5efd69516209a4e879929850403c29c64bd81`, SHA-256 `72f45aa3b601181a0de72ca806efe66d914953333d62926c62589e0e8eb1092e`.
-- **Malicious Hosts Blocklist** ([curbengh/urlhaus-filter](https://github.com/curbengh/urlhaus-filter), a mirror of [malware-filter/urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter)): CC0-1.0 and MIT License, Copyright (c) 2023 Ming Di Leom. It is built from [URLhaus](https://urlhaus.abuse.ch/) data by abuse.ch (CC0). The list is taken from the `gh-pages` branch, file `urlhaus-filter-hosts.txt`. Pinned to commit `66656f81de4cafb4e8fc078873e6a832bf5fbdd8`, SHA-256 `72aad2365b4803f5b975560db4f94d64bc273dc4dd79b84cee4b7872a22f7c35`.
+- **EasyList** and **EasyPrivacy** ([easylist/easylist](https://github.com/easylist/easylist)): GPL-3.0-or-later or CC-BY-SA-3.0-or-later, at your choice. Attribution: "The EasyList authors (https://easylist.to/)", see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `b44f811695051d6415b69c7333577c59a799d47a`; the SHA-256 of each list part (13 for EasyList, 13 for EasyPrivacy) is pinned in [lists.lock.json](lists.lock.json).
+- **EasyList China** ([easylist/easylistchina](https://github.com/easylist/easylistchina)): same licence as EasyList, see the [licence page](https://easylist.to/pages/licence.html). Pinned to commit `aa59474059b15f6098b1614044fb2ceac4d5c347`, SHA-256 `45824b240996e4be44e100a7e6fc5cfe075ba3574bfa2f80986921fc83804e4b`.
+- **Malicious Hosts Blocklist** ([curbengh/urlhaus-filter](https://github.com/curbengh/urlhaus-filter), a mirror of [malware-filter/urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter)): CC0-1.0 and MIT License, Copyright (c) 2023 Ming Di Leom. It is built from [URLhaus](https://urlhaus.abuse.ch/) data by abuse.ch (CC0). The list is taken from the `gh-pages` branch, file `urlhaus-filter-hosts.txt`. Pinned to commit `712a9eb598b02a30bf6e6c3c3b52a9e236d4d0b6`, SHA-256 `bc83798aa227ac82b0f011eab32a258ba8e54b5fdc13ad0c0bbc5a0408161707`.
 
 Rule files you build from these lists are derived from them; if you distribute a build, follow the terms of the upstream licences.

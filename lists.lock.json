@@ -19,19 +19,19 @@
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "source": "https://easylist.to/easylist/easylist.txt",
       "defaultEnabled": true,
-      "commit": "bc70acb8beb16405a8753f5211d278da03c89525",
+      "commit": "b44f811695051d6415b69c7333577c59a799d47a",
       "output": "easylist.txt",
       "files": [
-        { "path": "easylist/easylist_adservers.txt", "sha256": "755965f6de88a4f0c28dd2e4ecd11b5bec55e69673325a628eb35b3a78bb7ce3" },
+        { "path": "easylist/easylist_adservers.txt", "sha256": "1b995715ae0cd87fdc46abfcb65402996369cc35ffd96b1cb50789a762419890" },
         { "path": "easylist/easylist_thirdparty.txt", "sha256": "67dca3b1bd4e969f2bc34338248cef779678465ad146633b3c2b8d0224b855d6" },
-        { "path": "easylist/easylist_specific_block.txt", "sha256": "ef14994e62f249f40ed83376afb8080646281a2146ea333bd5ca095c942f041c" },
+        { "path": "easylist/easylist_specific_block.txt", "sha256": "31d4242e635d0cc1b90e003867cfe7e41cdf52d36686530724a1bfd441702216" },
         { "path": "easylist_adult/adult_adservers.txt", "sha256": "a01a92883ccff848d3b945faf2b2ebd07e9dd0bd3a4c400404004173f89d1169" },
-        { "path": "easylist_adult/adult_thirdparty.txt", "sha256": "6b8d9d56fa22fd0668040c29afd569909683235a16d5394e521afa9000abfe84" },
-        { "path": "easylist_adult/adult_specific_block.txt", "sha256": "7cd80e67f70615794990adf8c1b62262f0c3ca340605dcc587a826668c69bc33" },
+        { "path": "easylist_adult/adult_thirdparty.txt", "sha256": "8d0dc63e599fe46d36437359740c6040405d26be321ead02d9d9b517f68b3369" },
+        { "path": "easylist_adult/adult_specific_block.txt", "sha256": "b6ebfceca7d938476b5dc2798cf9d0e401daf61d979e10a462adb3239a4dc6a6" },
         { "path": "easylist/easylist_general_hide.txt", "sha256": "eaf2ef9bd1c78d9c6a0527d8e7a18bcdf09bdb2bb163a76578c5a61ccb4ad8e8" },
         { "path": "easylist/easylist_specific_hide.txt", "sha256": "d8ac4a31565d67de284653dd16b8d5c8c0cf319a5c00c1d72bcf37a12ba256b0" },
         { "path": "easylist/easylist_specific_hide_abp.txt", "sha256": "0687c16c7f181bf7e6a92694b8256fd599ceeeac9001f68a9f491ae3be86cb3c" },
-        { "path": "easylist_adult/adult_specific_hide.txt", "sha256": "1c1ffd1061e77dff8302834c1211526ac47e71447a3e1216b2061ef4abffd0cb" },
+        { "path": "easylist_adult/adult_specific_hide.txt", "sha256": "f98e00f5088951e103eb8a6496b99ca5216e8abf24fcf08675322cb88efd9ece" },
         { "path": "easylist/easylist_allowlist.txt", "sha256": "b9d84c116b47cd35e5effcfe5ffb71cc9853b04f1ff10a6f73546deee1853f2f" },
         { "path": "easylist/easylist_allowlist_general_hide.txt", "sha256": "acc7cb3b40f0818b8070c1448087a8ced82eaba71bcf46a6ea1c3e481a227015" },
         { "path": "easylist_adult/adult_allowlist.txt", "sha256": "79e8ea566e5a85b894a0c0fae64327bbeca7efd32532e1709dc7ce8abd5a1e84" }
@@ -44,18 +44,18 @@
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "source": "https://easylist.to/easylist/easyprivacy.txt",
       "defaultEnabled": true,
-      "commit": "bc70acb8beb16405a8753f5211d278da03c89525",
+      "commit": "b44f811695051d6415b69c7333577c59a799d47a",
       "output": "easyprivacy.txt",
       "files": [
         { "path": "easyprivacy/easyprivacy_trackingservers.txt", "sha256": "df240b596ceb5833287704cfe455d047ffd2a09804ac82782e077e17c1b55fec" },
         { "path": "easyprivacy/easyprivacy_trackingservers_general.txt", "sha256": "6598a2b1324773b1ea4e875c8792d47eb1aa56cbfb233b6e78335006f39593a4" },
         { "path": "easyprivacy/easyprivacy_trackingservers_thirdparty.txt", "sha256": "44796c56ba18f1cb5c606482c74f39914c60adccf431ddb68380392fc19f6f25" },
         { "path": "easyprivacy/easyprivacy_trackingservers_international.txt", "sha256": "1c199bd3c679a9d63ca9f1b4db8bf6f73af187b5bc31006fc2ff750b7340767e" },
-        { "path": "easyprivacy/easyprivacy_trackingservers_admiral.txt", "sha256": "3525aa228ffdb1a3c974d8dea8937ea6874c025a6e9aaa97adce8e1fe875af21" },
+        { "path": "easyprivacy/easyprivacy_trackingservers_admiral.txt", "sha256": "f92945087817bf581765e2021bd40248ca7bd58e3e2f7ded4298e8dedb8a78cb" },
         { "path": "easyprivacy/easyprivacy_trackingservers_mining.txt", "sha256": "02cfebfc3b402172cc4cbb0cb8a9ecb06423b770b451207afa6b8580d21e1cef" },
         { "path": "easyprivacy/easyprivacy_trackingservers_notifications.txt", "sha256": "250d26c4fd73bd105fc8b0717be519bfd181358977de206935dbc58bfe4a66f6" },
         { "path": "easyprivacy/easyprivacy_thirdparty.txt", "sha256": "a6536e6fd2d55667e28001ff3330409f032b9c7808ee0a2086c1203ebe5d76f3" },
-        { "path": "easyprivacy/easyprivacy_thirdparty_international.txt", "sha256": "ad233821901f752d588d12b2696c8ca6d3cc46e59889911e87071fd7b41f8d40" },
+        { "path": "easyprivacy/easyprivacy_thirdparty_international.txt", "sha256": "d4743f06aec24ffa07dcadfece6e3c293b7ad3b71c4c9ee9cd6c047b9aa2561f" },
         { "path": "easyprivacy/easyprivacy_specific.txt", "sha256": "2f42cdfa1323ab05ed90a3e89a1ee3e1bc7a018c1dae04cab4b01edaa8c8df9b" },
         { "path": "easyprivacy/easyprivacy_specific_international.txt", "sha256": "b7242275b66bc7b796ca9f1b1e16c2c6a05ff982e1ca92229b55c4ea48e03fde" },
         { "path": "easyprivacy/easyprivacy_allowlist.txt", "sha256": "2cd68bd1349f3b9bdd0429e23adfcce4611a04479b3ff5684f80de5f11e07b88" },
@@ -68,10 +68,10 @@
       "repository": "easylist/easylistchina",
       "license": "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later",
       "defaultEnabled": true,
-      "commit": "ccb5efd69516209a4e879929850403c29c64bd81",
+      "commit": "aa59474059b15f6098b1614044fb2ceac4d5c347",
       "output": "easylistchina.txt",
       "files": [
-        { "path": "easylistchina.txt", "sha256": "72f45aa3b601181a0de72ca806efe66d914953333d62926c62589e0e8eb1092e" }
+        { "path": "easylistchina.txt", "sha256": "45824b240996e4be44e100a7e6fc5cfe075ba3574bfa2f80986921fc83804e4b" }
       ]
     },
     {
@@ -81,11 +81,11 @@
       "license": "CC0-1.0 AND MIT",
       "defaultEnabled": true,
       "branch": "gh-pages",
-      "commit": "66656f81de4cafb4e8fc078873e6a832bf5fbdd8",
+      "commit": "712a9eb598b02a30bf6e6c3c3b52a9e236d4d0b6",
       "strict": true,
       "output": "urlhaus.txt",
       "files": [
-        { "path": "urlhaus-filter-hosts.txt", "sha256": "72aad2365b4803f5b975560db4f94d64bc273dc4dd79b84cee4b7872a22f7c35" }
+        { "path": "urlhaus-filter-hosts.txt", "sha256": "bc83798aa227ac82b0f011eab32a258ba8e54b5fdc13ad0c0bbc5a0408161707" }
       ]
     }
   ]
